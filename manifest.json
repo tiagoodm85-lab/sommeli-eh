@@ -1,0 +1,10 @@
+{
+  "name": "Sommeli-eh | Catálogo & Paladar",
+  "short_name": "Sommeli-eh",
+  "description": "Seu catálogo pessoal de bebidas e sommelier de bolso.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#121013",
+  "theme_color": "#722F37",
+  "orientation": "portrait"
+}
