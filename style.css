@@ -1,4 +1,401 @@
 /* =========================================
+   RESET & VARIÁVEIS DE TEMA (ADEGA MODERNA)
+   ========================================= */
+:root {
+  --bg-principal: #121013;
+  --bg-card: #1E1A20;
+  --bg-input: #2A242D;
+  --vinho-primario: #8E2438;
+  --vinho-hover: #A82C44;
+  --dourado-destaque: #D4AF37;
+  --texto-principal: #F5F2F7;
+  --texto-secundario: #A89FB0;
+  --borda-sutil: #362E3A;
+  --sucesso: #2E7D32;
+  --alerta: #ED6C02;
+  --erro: #D32F2F;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: var(--bg-principal);
+  color: var(--texto-principal);
+  padding-bottom: 85px;
+  user-select: none;
+}
+
+/* =========================================
+   CABEÇALHO FIXO
+   ========================================= */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background-color: var(--bg-card);
+  border-bottom: 1px solid var(--borda-sutil);
+  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.header-title h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.badge-free {
+  background-color: var(--bg-input);
+  color: var(--dourado-destaque);
+  border: 1px solid var(--dourado-destaque);
+  font-size: 0.72rem;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+.btn-icon {
+  background: transparent;
+  border: none;
+  font-size: 1.4rem;
+  min-width: 46px;
+  min-height: 46px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* =========================================
+   CONTAINER E CONTROLE DE TELAS (SPA)
+   ========================================= */
+.app-container {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.tela {
+  display: none;
+  animation: fadeIn 0.2s ease-in-out;
+}
+
+.tela.ativa {
+  display: block;
+}
+
+.oculta {
+  display: none !important;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+h2 {
+  font-size: 1.2rem;
+  margin-bottom: 16px;
+  color: var(--dourado-destaque);
+}
+
+/* =========================================
+   FORMULÁRIOS E ERGONOMIA MOBILE
+   ========================================= */
+.campo-grupo {
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.campo-duplo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+label {
+  font-size: 0.85rem;
+  color: var(--texto-secundario);
+  font-weight: 500;
+}
+
+input[type="text"],
+input[type="number"],
+input[type="search"],
+select,
+textarea {
+  background-color: var(--bg-input);
+  border: 1px solid var(--borda-sutil);
+  color: var(--texto-principal);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 16px;
+  min-height: 46px;
+  width: 100%;
+  user-select: text;
+}
+
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--dourado-destaque);
+}
+
+input[type="file"] {
+  background-color: var(--bg-input);
+  padding: 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--texto-secundario);
+}
+
+.preview-box {
+  margin-top: 8px;
+  text-align: center;
+  background: var(--bg-card);
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--borda-sutil);
+}
+
+.preview-box img {
+  max-height: 180px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.campo-checkboxes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 16px 0;
+  background: var(--bg-card);
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.campo-checkboxes label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.95rem;
+  color: var(--texto-principal);
+  min-height: 32px;
+}
+
+.campo-checkboxes input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--vinho-primario);
+}
+
+/* =========================================
+   BOTÕES
+   ========================================= */
+button {
+  min-height: 46px;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  padding: 10px 16px;
+  transition: transform 0.1s ease, background-color 0.2s;
+}
+
+button:active {
+  transform: scale(0.98);
+}
+
+.btn-primario {
+  background-color: var(--vinho-primario);
+  color: #FFFFFF;
+  width: 100%;
+}
+
+.btn-secundario {
+  background-color: var(--bg-input);
+  color: var(--texto-principal);
+  border: 1px solid var(--borda-sutil);
+  width: 100%;
+}
+
+.btn-destaque {
+  background-color: var(--dourado-destaque);
+  color: #121013;
+  width: 100%;
+}
+
+.btn-pro-locked {
+  background-color: rgba(212, 175, 55, 0.12);
+  color: var(--dourado-destaque);
+  border: 1px dashed var(--dourado-destaque);
+  font-size: 0.9rem;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.acoes-form, .acoes-sugestao {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* =========================================
+   CATÁLOGO E CARTÕES DE BEBIDAS
+   ========================================= */
+.resumo-stats {
+  display: flex;
+  justify-content: space-between;
+  background-color: var(--bg-card);
+  padding: 10px 14px;
+  border-radius: 10px;
+  margin: 12px 0;
+  font-size: 0.9rem;
+  color: var(--texto-secundario);
+}
+
+.resumo-stats strong {
+  color: var(--texto-principal);
+}
+
+.cards-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.bebida-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--borda-sutil);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.bebida-thumb {
+  width: 68px;
+  height: 88px;
+  border-radius: 8px;
+  object-fit: cover;
+  background-color: var(--bg-input);
+  flex-shrink: 0;
+}
+
+.bebida-info {
+  flex: 1;
+}
+
+.bebida-info h3 {
+  font-size: 1rem;
+  margin-bottom: 4px;
+}
+
+.bebida-meta {
+  font-size: 0.8rem;
+  color: var(--texto-secundario);
+  margin-bottom: 6px;
+}
+
+.bebida-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.75rem;
+}
+
+.tag {
+  background-color: var(--bg-input);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.estado-vazio {
+  text-align: center;
+  color: var(--texto-secundario);
+  padding: 32px 16px;
+  background: var(--bg-card);
+  border-radius: 12px;
+  border: 1px dashed var(--borda-sutil);
+}
+
+.filtros-box, .card-upgrade {
+  background-color: var(--bg-card);
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--borda-sutil);
+  margin-bottom: 16px;
+}
+
+.card-upgrade {
+  margin-top: 24px;
+  border-color: var(--dourado-destaque);
+}
+
+.card-upgrade h3 {
+  color: var(--dourado-destaque);
+  margin-bottom: 8px;
+}
+
+.card-upgrade p {
+  font-size: 0.9rem;
+  color: var(--texto-secundario);
+  margin-bottom: 14px;
+  line-height: 1.4;
+}
+
+/* =========================================
+   BARRA DE NAVEGAÇÃO INFERIOR FIXA
+   ========================================= */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 68px;
+  background-color: var(--bg-card);
+  border-top: 1px solid var(--borda-sutil);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  z-index: 100;
+}
+
+.nav-btn {
+  background: transparent;
+  color: var(--texto-secundario);
+  border-radius: 0;
+  font-size: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.nav-btn.ativa {
+  color: var(--dourado-destaque);
+  border-top: 3px solid var(--dourado-destaque);
+}
+
+/* =========================================
    MODAL DE FICHA COMPLETA & RELACIONADOS
    ========================================= */
 .modal-overlay {
