@@ -27,13 +27,11 @@
         <input type="search" id="input-busca-rapida" placeholder="Buscar por nome, marca ou categoria...">
       </div>
 
-      <!-- Resumo rápido do catálogo -->
       <div class="resumo-stats">
         <span>Total: <strong id="stat-total">0</strong></span>
         <span>Favoritos: <strong id="stat-favoritos">0</strong></span>
       </div>
 
-      <!-- Lista onde os cartões de bebidas serão inseridos via JS -->
       <div id="lista-bebidas" class="cards-grid">
         <p class="estado-vazio">Nenhuma bebida cadastrada ainda. Toque em "+ Adicionar" para começar!</p>
       </div>
@@ -53,7 +51,6 @@
           <div id="preview-container" class="preview-box oculta">
             <img id="img-preview" src="" alt="Prévia do rótulo">
           </div>
-          <!-- Botão reservado para a Versão Pro (OCR IA) -->
           <button type="button" id="btn-ler-rotulo-ia" class="btn-pro-locked">
             ✨ Ler Rótulo com IA (Versão Pro)
           </button>
@@ -152,6 +149,12 @@
           <textarea id="review" rows="3" placeholder="O que achou do aroma, sabor, harmonização..."></textarea>
         </div>
 
+        <!-- NOVO: Anotações Privadas -->
+        <div class="campo-grupo">
+          <label for="anotacoes-privadas">Anotações Privadas (Só você vê)</label>
+          <textarea id="anotacoes-privadas" rows="2" placeholder="Ex: Comprei na LCBO em promoção, ótimo para presentear..."></textarea>
+        </div>
+
         <div class="acoes-form">
           <button type="submit" class="btn-primario">Salvar Bebida</button>
           <button type="button" id="btn-cancelar-form" class="btn-secundario">Cancelar</button>
@@ -207,7 +210,6 @@
           <button type="button" id="btn-surpreenda" class="btn-destaque">🎲 Surpreenda-me</button>
         </div>
 
-        <!-- Botão reservado para a Versão Pro (IA Match) -->
         <button type="button" id="btn-ia-match" class="btn-pro-locked">
           🧠 Consultar IA de Match de Paladar (Versão Pro)
         </button>
@@ -227,6 +229,13 @@
 
       <button type="button" id="btn-salvar-perfil" class="btn-primario">Salvar Preferências</button>
 
+      <!-- NOVO: Botão para popular exemplos de teste -->
+      <div class="card-upgrade" style="border-color: var(--borda-sutil);">
+        <h3 style="color: var(--texto-principal);">🧪 Ambiente de Testes</h3>
+        <p>Quer visualizar o catálogo funcionando agora? Adicione 4 bebidas de exemplo ao seu banco local com um toque.</p>
+        <button type="button" id="btn-popular-demo" class="btn-secundario">Carregar Bebidas de Exemplo</button>
+      </div>
+
       <div class="card-upgrade">
         <h3>🚀 Sommeli-eh Pro</h3>
         <p>Sincronize na nuvem, leia rótulos automaticamente pela câmera, compare preços online e receba notas de Match com Inteligência Artificial.</p>
@@ -235,6 +244,17 @@
     </section>
 
   </main>
+
+  <!-- NOVO: MODAL DE FICHA COMPLETA DA BEBIDA -->
+  <div id="modal-detalhes" class="modal-overlay oculta" role="dialog" aria-modal="true">
+    <div class="modal-conteudo">
+      <div class="modal-topo">
+        <h2 id="detalhe-titulo" style="margin-bottom: 0;">Ficha Técnica</h2>
+        <button type="button" id="btn-fechar-modal" class="btn-icon" aria-label="Fechar ficha">✖️</button>
+      </div>
+      <div id="detalhe-corpo"></div>
+    </div>
+  </div>
 
   <!-- BARRA DE NAVEGAÇÃO INFERIOR (THUMB-FRIENDLY) -->
   <nav class="bottom-nav">
