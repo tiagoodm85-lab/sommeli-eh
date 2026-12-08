@@ -1,12 +1,11 @@
 /* ==========================================================================
-   APP.JS — Lógica Principal, Compressão de Fotos, CRUD e Sugestões
+   APP.JS — Lógica Principal, Compressão de Fotos, CRUD, Ficha e Sugestões
    ========================================================================== */
 
 let fotoAtualBase64 = '';
 let catalogoCache = [];
 let perfilCache = { userId: 'usuario_demo', plano: 'free', nuncaSugerir: [] };
 
-// Placeholder SVG leve quando a bebida ainda não tem foto
 const FOTO_PADRAO =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
@@ -24,6 +23,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   configurarEventosFormulario();
   configurarEventosSugestao();
   configurarEventosPerfil();
+  configurarModalDetalhes();
 
   await carregarDadosIniciais();
 });
@@ -149,7 +149,8 @@ function configurarEventosFormulario() {
       avaliacao: {
         veredito: document.getElementById('veredito').value,
         estrelasPessoais: parseFloat(document.getElementById('estrelas').value) || 0,
-        reviewPessoal: document.getElementById('review').value.trim()
+        reviewPessoal: document.getElementById('review').value.trim(),
+        anotacoesPrivadas: document.getElementById('anotacoes-privadas').value.trim()
       },
       interacao: {
         favorito: document.getElementById('favorito').checked,
@@ -184,6 +185,7 @@ function resetarFormulario() {
 }
 
 async function abrirEdicaoBebida(id) {
+  fecharModalDetalhes();
   const b = await SommeliStorage.obterBebidaPorId(id);
   if (!b) return;
 
@@ -203,6 +205,7 @@ async function abrirEdicaoBebida(id) {
   document.getElementById('veredito').value = b.avaliacao?.veredito || 'sim';
   document.getElementById('estrelas').value = b.avaliacao?.estrelasPessoais ?? 4;
   document.getElementById('review').value = b.avaliacao?.reviewPessoal || '';
+  document.getElementById('anotacoes-privadas').value = b.avaliacao?.anotacoesPrivadas || '';
 
   document.getElementById('favorito').checked = Boolean(b.interacao?.favorito);
   document.getElementById('vezes-comprado').value = b.interacao?.vezesComprado ?? 1;
@@ -250,7 +253,7 @@ function renderizarCards(lista, containerId, comAcoes = true) {
 
   if (!lista.length) {
     container.innerHTML =
-      '<p class="estado-vazio">Nenhuma bebida encontrada para este filtro.</p>';
+      '<p class="estado-vazio">Nenhuma bebida encontrada. Cadastre uma ou carregue exemplos em ⚙️ Perfil.</p>';
     return;
   }
 
@@ -271,7 +274,7 @@ function renderizarCards(lista, containerId, comAcoes = true) {
       const vereditoTxt = vereditoMap[b.avaliacao?.veredito] || '';
 
       return `
-        <article class="bebida-card">
+        <article class="bebida-card" onclick="abrirDetalhesBebida('${b.id}')" style="cursor: pointer;">
           <img src="${foto}" alt="${escapeHtml(b.nome)}" class="bebida-thumb">
           <div class="bebida-info">
             <h3>${favIcon}${escapeHtml(b.nome)}</h3>
@@ -288,7 +291,7 @@ function renderizarCards(lista, containerId, comAcoes = true) {
             </div>
             ${
               comAcoes
-                ? `<div style="display:flex; gap:8px; margin-top:10px;">
+                ? `<div style="display:flex; gap:8px; margin-top:10px;" onclick="event.stopPropagation();">
                     <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem;" onclick="incrementarCompra('${b.id}')">+1 Compra</button>
                     <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem;" onclick="abrirEdicaoBebida('${b.id}')">✏️ Editar</button>
                     <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem; color:#ff6b6b;" onclick="removerBebida('${b.id}')">🗑️</button>
@@ -327,7 +330,111 @@ function escapeHtml(str) {
 }
 
 // ==========================================================================
-// 6. BUSCA POR SUGESTÃO E MODO "SURPREENDA-ME"
+// 6. MODAL DE FICHA COMPLETA + SIMILARES E VARIAÇÕES DA MESMA MARCA
+// ==========================================================================
+function configurarModalDetalhes() {
+  const modal = document.getElementById('modal-detalhes');
+  document.getElementById('btn-fechar-modal').addEventListener('click', fecharModalDetalhes);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) fecharModalDetalhes();
+  });
+}
+
+function fecharModalDetalhes() {
+  document.getElementById('modal-detalhes').classList.add('oculta');
+}
+
+async function abrirDetalhesBebida(id) {
+  const b = await SommeliStorage.obterBebidaPorId(id);
+  if (!b) return;
+
+  const foto = b.fotoRotuloUrl || FOTO_PADRAO;
+  const marcaNormalizada = (b.marca || '').toLowerCase().trim();
+
+  // Busca outras bebidas da mesma marca no catálogo
+  const mesmaMarca = marcaNormalizada
+    ? catalogoCache.filter(
+        (item) => item.id !== b.id && (item.marca || '').toLowerCase().trim() === marcaNormalizada
+      )
+    : [];
+
+  // Busca produtos similares (mesma categoria e mesmo dulçor, excluindo os já listados na mesma marca)
+  const similares = catalogoCache.filter(
+    (item) =>
+      item.id !== b.id &&
+      item.categoria === b.categoria &&
+      item.fichaTecnica?.dulcor === b.fichaTecnica?.dulcor &&
+      !mesmaMarca.some((m) => m.id === item.id)
+  );
+
+  const renderListaRelacionada = (itens, vazioMsg) => {
+    if (!itens.length) return `<p style="color: var(--texto-secundario); font-size: 0.85rem;">${vazioMsg}</p>`;
+    return itens
+      .map(
+        (item) => `
+        <div class="relacionado-item" onclick="abrirDetalhesBebida('${item.id}')" style="cursor:pointer;">
+          <span>${item.interacao?.favorito ? '⭐ ' : ''}${escapeHtml(item.nome)}</span>
+          <span style="color: var(--dourado-destaque);">★ ${item.avaliacao?.estrelasPessoais ?? 0}/5</span>
+        </div>
+      `
+      )
+      .join('');
+  };
+
+  document.getElementById('detalhe-titulo').textContent = b.nome;
+  document.getElementById('detalhe-corpo').innerHTML = `
+    <div class="detalhe-hero">
+      <img src="${foto}" alt="${escapeHtml(b.nome)}">
+      <div>
+        <p style="color: var(--dourado-destaque); font-weight: 600;">${escapeHtml(b.marca || 'Marca não informada')}</p>
+        <p style="font-size: 0.85rem; color: var(--texto-secundario); margin: 4px 0;">
+          ${escapeHtml(b.categoria.toUpperCase())} ${b.fichaTecnica?.variacaoSabor ? '• ' + escapeHtml(b.fichaTecnica.variacaoSabor) : ''}
+        </p>
+        <p style="font-size: 0.9rem; margin-top: 6px;">
+          ⭐ Nota: <strong>${b.avaliacao?.estrelasPessoais ?? 0}/5</strong> • 🛒 <strong>${b.interacao?.vezesComprado ?? 0}x</strong>
+        </p>
+      </div>
+    </div>
+
+    <div class="detalhe-grid">
+      <div><span style="color:var(--texto-secundario);">ABV:</span> <strong>${b.fichaTecnica?.abv ? b.fichaTecnica.abv + '%' : '—'}</strong></div>
+      <div><span style="color:var(--texto-secundario);">Dulçor:</span> <strong>${escapeHtml(b.fichaTecnica?.dulcor || '—')}</strong></div>
+      <div><span style="color:var(--texto-secundario);">Açúcar:</span> <strong>${b.fichaTecnica?.acucarMg ? b.fichaTecnica.acucarMg + ' mg/g' : '—'}</strong></div>
+      <div><span style="color:var(--texto-secundario);">Tamanho:</span> <strong>${b.fichaTecnica?.tamanhoMl ? b.fichaTecnica.tamanhoMl + ' ml' : '—'}</strong></div>
+      <div><span style="color:var(--texto-secundario);">Preço Pago:</span> <strong>${b.precoPago ? '$' + Number(b.precoPago).toFixed(2) : '—'}</strong></div>
+      <div><span style="color:var(--texto-secundario);">Status:</span> <strong>${b.interacao?.jaTomou ? 'Já experimentei' : 'Quero provar'}</strong></div>
+    </div>
+
+    ${
+      b.avaliacao?.reviewPessoal
+        ? `<div class="detalhe-bloco"><h4>Review & Degustação</h4><p>${escapeHtml(b.avaliacao.reviewPessoal)}</p></div>`
+        : ''
+    }
+
+    ${
+      b.avaliacao?.anotacoesPrivadas
+        ? `<div class="detalhe-bloco"><h4>🔒 Anotações Privadas</h4><p>${escapeHtml(b.avaliacao.anotacoesPrivadas)}</p></div>`
+        : ''
+    }
+
+    <div class="detalhe-bloco">
+      <h4>🏷️ Outras Variações da Mesma Marca</h4>
+      ${renderListaRelacionada(mesmaMarca, 'Nenhuma outra bebida desta marca no seu catálogo.')}
+    </div>
+
+    <div class="detalhe-bloco">
+      <h4>🍷 Produtos Similares (${escapeHtml(b.categoria)} • ${escapeHtml(b.fichaTecnica?.dulcor || 'dry')})</h4>
+      ${renderListaRelacionada(similares, 'Nenhum produto similar encontrado no seu catálogo.')}
+    </div>
+
+    <button type="button" class="btn-primario" onclick="abrirEdicaoBebida('${b.id}')">✏️ Editar Ficha Completa</button>
+  `;
+
+  document.getElementById('modal-detalhes').classList.remove('oculta');
+}
+
+// ==========================================================================
+// 7. BUSCA POR SUGESTÃO E MODO "SURPREENDA-ME"
 // ==========================================================================
 function filtrarCandidatas() {
   const cat = document.getElementById('filtro-categoria').value;
@@ -337,7 +444,6 @@ function filtrarCandidatas() {
   const bloqueados = (perfilCache.nuncaSugerir || []).map((t) => t.toLowerCase());
 
   return catalogoCache.filter((b) => {
-    // Bloqueia termos da lista "Nunca Sugerir"
     const textoCompleto = `${b.nome} ${b.marca} ${b.categoria} ${b.fichaTecnica?.variacaoSabor || ''}`.toLowerCase();
     if (bloqueados.some((termo) => termo && textoCompleto.includes(termo))) {
       return false;
@@ -381,7 +487,7 @@ function configurarEventosSugestao() {
 }
 
 // ==========================================================================
-// 7. PERFIL E PREFERÊNCIAS
+// 8. PERFIL, PREFERÊNCIAS E DADOS DE DEMONSTRAÇÃO
 // ==========================================================================
 function configurarEventosPerfil() {
   document.getElementById('btn-salvar-perfil').addEventListener('click', async () => {
@@ -393,6 +499,55 @@ function configurarEventosPerfil() {
 
     perfilCache = await SommeliStorage.salvarPerfil({ nuncaSugerir: lista });
     alert('✅ Preferências salvas no dispositivo!');
+  });
+
+  document.getElementById('btn-popular-demo').addEventListener('click', async () => {
+    const exemplos = [
+      {
+        nome: 'Casillero del Diablo Cabernet Sauvignon',
+        marca: 'Concha y Toro',
+        categoria: 'vinho',
+        fichaTecnica: { abv: 13.5, dulcor: 'dry', acucarMg: 3.0, tamanhoMl: 750, variacaoSabor: 'Reserva' },
+        precoPago: 16.95,
+        avaliacao: { veredito: 'sim', estrelasPessoais: 4.5, reviewPessoal: 'Encorpado, ótimo custo-benefício para carnes.', anotacoesPrivadas: 'Sempre tem na LCBO.' },
+        interacao: { favorito: true, vezesComprado: 3, jaTomou: true }
+      },
+      {
+        nome: 'Casillero del Diablo Carmenere',
+        marca: 'Concha y Toro',
+        categoria: 'vinho',
+        fichaTecnica: { abv: 13.5, dulcor: 'dry', acucarMg: 3.5, tamanhoMl: 750, variacaoSabor: 'Carmenere' },
+        precoPago: 16.95,
+        avaliacao: { veredito: 'sim', estrelasPessoais: 4.0, reviewPessoal: 'Notas de frutas escuras e toque especiado.', anotacoesPrivadas: 'Testar com massas.' },
+        interacao: { favorito: false, vezesComprado: 1, jaTomou: true }
+      },
+      {
+        nome: 'Steam Whistle Pilsner',
+        marca: 'Steam Whistle',
+        categoria: 'cerveja',
+        fichaTecnica: { abv: 5.0, dulcor: 'dry', acucarMg: 1.2, tamanhoMl: 473, variacaoSabor: 'Premium Pilsner' },
+        precoPago: 3.65,
+        avaliacao: { veredito: 'sim', estrelasPessoais: 4.5, reviewPessoal: 'Refrescante, amargor limpo e equilibrado.', anotacoesPrivadas: 'Lata verde 473ml.' },
+        interacao: { favorito: true, vezesComprado: 5, jaTomou: true }
+      },
+      {
+        nome: 'Bailey’s Original Irish Cream',
+        marca: 'Baileys',
+        categoria: 'licor',
+        fichaTecnica: { abv: 17.0, dulcor: 'sweet', acucarMg: 20.0, tamanhoMl: 750, variacaoSabor: 'Original' },
+        precoPago: 32.95,
+        avaliacao: { veredito: 'mais-ou-menos', estrelasPessoais: 3.5, reviewPessoal: 'Muito doce, bom apenas com gelo ou café.', anotacoesPrivadas: 'Comprar só no inverno.' },
+        interacao: { favorito: false, vezesComprado: 1, jaTomou: true }
+      }
+    ];
+
+    for (const item of exemplos) {
+      await SommeliStorage.salvarBebida(item);
+    }
+
+    await atualizarCatalogo();
+    alternarTela('tela-catalogo');
+    alert('🍷 4 bebidas de exemplo adicionadas! Toque em uma delas para ver a ficha completa e similares.');
   });
 
   document.getElementById('btn-simular-upgrade').addEventListener('click', () => {
