@@ -1,561 +1,301 @@
-/* ==========================================================================
-   APP.JS — Lógica Principal, Compressão de Fotos, CRUD, Ficha e Sugestões
-   ========================================================================== */
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Sommeli-eh | Catálogo & Paladar</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
 
-let fotoAtualBase64 = '';
-let catalogoCache = [];
-let perfilCache = { userId: 'usuario_demo', plano: 'free', nuncaSugerir: [] };
+  <!-- CABEÇALHO FIXO -->
+  <header class="app-header">
+    <div class="header-title">
+      <h1>🍷 Sommeli-eh</h1>
+      <span id="badge-plano" class="badge-free">Plano Free (Local)</span>
+    </div>
+    <button id="btn-perfil" class="btn-icon" aria-label="Preferências e Perfil">⚙️</button>
+  </header>
 
-const FOTO_PADRAO =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="160" viewBox="0 0 120 160">' +
-      '<rect width="120" height="160" fill="#2A242D"/>' +
-      '<text x="50%" y="52%" font-size="42" text-anchor="middle" fill="#A89FB0">🍷</text>' +
-    '</svg>'
-  );
+  <!-- CONTEÚDO PRINCIPAL (COLUNA ÚNICA MOBILE-FIRST) -->
+  <main class="app-container">
 
-// ==========================================================================
-// 1. INICIALIZAÇÃO DO APP
-// ==========================================================================
-document.addEventListener('DOMContentLoaded', async () => {
-  configurarNavegacao();
-  configurarEventosFormulario();
-  configurarEventosSugestao();
-  configurarEventosPerfil();
-  configurarModalDetalhes();
-
-  await carregarDadosIniciais();
-});
-
-async function carregarDadosIniciais() {
-  try {
-    perfilCache = await SommeliStorage.obterPerfil();
-    document.getElementById('nunca-sugerir').value = (perfilCache.nuncaSugerir || []).join(', ');
-    await atualizarCatalogo();
-  } catch (erro) {
-    console.error('Erro ao inicializar dados:', erro);
-  }
-}
-
-// ==========================================================================
-// 2. NAVEGAÇÃO ENTRE TELAS (SPA)
-// ==========================================================================
-function alternarTela(idAlvo) {
-  document.querySelectorAll('.tela').forEach((sec) => {
-    sec.classList.remove('ativa');
-    sec.classList.add('oculta');
-  });
-
-  const alvo = document.getElementById(idAlvo);
-  if (alvo) {
-    alvo.classList.remove('oculta');
-    alvo.classList.add('ativa');
-  }
-
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
-    btn.classList.toggle('ativa', btn.dataset.alvo === idAlvo);
-  });
-
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function configurarNavegacao() {
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const alvo = btn.dataset.alvo;
-      if (alvo === 'tela-cadastro') {
-        resetarFormulario();
-      }
-      alternarTela(alvo);
-    });
-  });
-
-  document.getElementById('btn-perfil').addEventListener('click', () => {
-    alternarTela('tela-perfil');
-  });
-}
-
-// ==========================================================================
-// 3. COMPRESSÃO DE FOTO DO RÓTULO NO NAVEGADOR
-// ==========================================================================
-function comprimirImagem(file, maxLargura = 600, qualidade = 0.75) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let largura = img.width;
-        let altura = img.height;
-
-        if (largura > maxLargura) {
-          altura = Math.round((altura * maxLargura) / largura);
-          largura = maxLargura;
-        }
-
-        canvas.width = largura;
-        canvas.height = altura;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, largura, altura);
-
-        resolve(canvas.toDataURL('image/jpeg', qualidade));
-      };
-      img.onerror = reject;
-      img.src = e.target.result;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-// ==========================================================================
-// 4. FORMULÁRIO DE CADASTRO E EDIÇÃO
-// ==========================================================================
-function configurarEventosFormulario() {
-  const inputFoto = document.getElementById('input-foto');
-  inputFoto.addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    try {
-      fotoAtualBase64 = await comprimirImagem(file);
-      document.getElementById('img-preview').src = fotoAtualBase64;
-      document.getElementById('preview-container').classList.remove('oculta');
-    } catch (err) {
-      alert('Não foi possível processar a foto do rótulo.');
-      console.error(err);
-    }
-  });
-
-  document.getElementById('form-bebida').addEventListener('submit', async (e) => {
-    e.preventDefault();
-
-    const idExistente = document.getElementById('bebida-id').value;
-    const bebida = {
-      id: idExistente || undefined,
-      nome: document.getElementById('nome').value.trim(),
-      marca: document.getElementById('marca').value.trim(),
-      categoria: document.getElementById('categoria').value,
-      fotoRotuloUrl: fotoAtualBase64 || '',
-      fichaTecnica: {
-        abv: parseFloat(document.getElementById('abv').value) || null,
-        dulcor: document.getElementById('dulcor').value,
-        acucarMg: parseFloat(document.getElementById('acucar').value) || null,
-        tamanhoMl: parseInt(document.getElementById('tamanho').value, 10) || null,
-        variacaoSabor: document.getElementById('variacao').value.trim()
-      },
-      precoPago: parseFloat(document.getElementById('preco').value) || null,
-      avaliacao: {
-        veredito: document.getElementById('veredito').value,
-        estrelasPessoais: parseFloat(document.getElementById('estrelas').value) || 0,
-        reviewPessoal: document.getElementById('review').value.trim(),
-        anotacoesPrivadas: document.getElementById('anotacoes-privadas').value.trim()
-      },
-      interacao: {
-        favorito: document.getElementById('favorito').checked,
-        vezesComprado: parseInt(document.getElementById('vezes-comprado').value, 10) || 0,
-        jaTomou: document.getElementById('ja-tomou').checked
-      }
-    };
-
-    await SommeliStorage.salvarBebida(bebida);
-    resetarFormulario();
-    await atualizarCatalogo();
-    alternarTela('tela-catalogo');
-  });
-
-  document.getElementById('btn-cancelar-form').addEventListener('click', () => {
-    resetarFormulario();
-    alternarTela('tela-catalogo');
-  });
-
-  document.getElementById('btn-ler-rotulo-ia').addEventListener('click', () => {
-    alert('✨ Leitura automática de rótulo com IA disponível no Sommeli-eh Pro!');
-  });
-}
-
-function resetarFormulario() {
-  document.getElementById('form-bebida').reset();
-  document.getElementById('bebida-id').value = '';
-  document.getElementById('titulo-form').textContent = 'Nova Bebida';
-  fotoAtualBase64 = '';
-  document.getElementById('img-preview').src = '';
-  document.getElementById('preview-container').classList.add('oculta');
-}
-
-async function abrirEdicaoBebida(id) {
-  fecharModalDetalhes();
-  const b = await SommeliStorage.obterBebidaPorId(id);
-  if (!b) return;
-
-  document.getElementById('titulo-form').textContent = 'Editar Bebida';
-  document.getElementById('bebida-id').value = b.id;
-  document.getElementById('nome').value = b.nome || '';
-  document.getElementById('marca').value = b.marca || '';
-  document.getElementById('categoria').value = b.categoria || 'vinho';
-
-  document.getElementById('abv').value = b.fichaTecnica?.abv ?? '';
-  document.getElementById('dulcor').value = b.fichaTecnica?.dulcor || 'dry';
-  document.getElementById('acucar').value = b.fichaTecnica?.acucarMg ?? '';
-  document.getElementById('tamanho').value = b.fichaTecnica?.tamanhoMl ?? '';
-  document.getElementById('variacao').value = b.fichaTecnica?.variacaoSabor || '';
-
-  document.getElementById('preco').value = b.precoPago ?? '';
-  document.getElementById('veredito').value = b.avaliacao?.veredito || 'sim';
-  document.getElementById('estrelas').value = b.avaliacao?.estrelasPessoais ?? 4;
-  document.getElementById('review').value = b.avaliacao?.reviewPessoal || '';
-  document.getElementById('anotacoes-privadas').value = b.avaliacao?.anotacoesPrivadas || '';
-
-  document.getElementById('favorito').checked = Boolean(b.interacao?.favorito);
-  document.getElementById('vezes-comprado').value = b.interacao?.vezesComprado ?? 1;
-  document.getElementById('ja-tomou').checked = Boolean(b.interacao?.jaTomou);
-
-  fotoAtualBase64 = b.fotoRotuloUrl || '';
-  if (fotoAtualBase64) {
-    document.getElementById('img-preview').src = fotoAtualBase64;
-    document.getElementById('preview-container').classList.remove('oculta');
-  } else {
-    document.getElementById('preview-container').classList.add('oculta');
-  }
-
-  alternarTela('tela-cadastro');
-}
-
-// ==========================================================================
-// 5. RENDERIZAÇÃO DO CATÁLOGO E BUSCA RÁPIDA
-// ==========================================================================
-async function atualizarCatalogo() {
-  catalogoCache = await SommeliStorage.listarBebidas();
-
-  document.getElementById('stat-total').textContent = catalogoCache.length;
-  const totalFav = catalogoCache.filter((b) => b.interacao?.favorito).length;
-  document.getElementById('stat-favoritos').textContent = totalFav;
-
-  const termo = document.getElementById('input-busca-rapida').value.toLowerCase().trim();
-  const filtradas = catalogoCache.filter((b) => {
-    if (!termo) return true;
-    const texto = `${b.nome} ${b.marca} ${b.categoria} ${b.fichaTecnica?.variacaoSabor || ''}`.toLowerCase();
-    return texto.includes(termo);
-  });
-
-  renderizarCards(filtradas, 'lista-bebidas', true);
-}
-
-document.addEventListener('input', (e) => {
-  if (e.target && e.target.id === 'input-busca-rapida') {
-    atualizarCatalogo();
-  }
-});
-
-function renderizarCards(lista, containerId, comAcoes = true) {
-  const container = document.getElementById(containerId);
-
-  if (!lista.length) {
-    container.innerHTML =
-      '<p class="estado-vazio">Nenhuma bebida encontrada. Cadastre uma ou carregue exemplos em ⚙️ Perfil.</p>';
-    return;
-  }
-
-  container.innerHTML = lista
-    .map((b) => {
-      const foto = b.fotoRotuloUrl || FOTO_PADRAO;
-      const favIcon = b.interacao?.favorito ? '⭐ ' : '';
-      const abvTxt = b.fichaTecnica?.abv ? `${b.fichaTecnica.abv}% ABV` : '';
-      const precoTxt = b.precoPago ? `$${Number(b.precoPago).toFixed(2)}` : '';
-      const estrelas = b.avaliacao?.estrelasPessoais ?? 0;
-      const compras = b.interacao?.vezesComprado ?? 0;
-
-      const vereditoMap = {
-        sim: '👍 Compraria',
-        'mais-ou-menos': '🤔 Talvez',
-        nao: '👎 Não'
-      };
-      const vereditoTxt = vereditoMap[b.avaliacao?.veredito] || '';
-
-      return `
-        <article class="bebida-card" onclick="abrirDetalhesBebida('${b.id}')" style="cursor: pointer;">
-          <img src="${foto}" alt="${escapeHtml(b.nome)}" class="bebida-thumb">
-          <div class="bebida-info">
-            <h3>${favIcon}${escapeHtml(b.nome)}</h3>
-            <p class="bebida-meta">
-              ${escapeHtml(b.marca || 'Marca não inf.')} • ${escapeHtml(b.categoria.toUpperCase())}
-              ${abvTxt ? ' • ' + abvTxt : ''}
-              ${precoTxt ? ' • ' + precoTxt : ''}
-            </p>
-            <div class="bebida-tags">
-              <span class="tag">★ ${estrelas}/5</span>
-              <span class="tag">${escapeHtml(b.fichaTecnica?.dulcor || 'dry')}</span>
-              ${vereditoTxt ? `<span class="tag">${vereditoTxt}</span>` : ''}
-              <span class="tag">🛒 ${compras}x</span>
-            </div>
-            ${
-              comAcoes
-                ? `<div style="display:flex; gap:8px; margin-top:10px;" onclick="event.stopPropagation();">
-                    <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem;" onclick="incrementarCompra('${b.id}')">+1 Compra</button>
-                    <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem;" onclick="abrirEdicaoBebida('${b.id}')">✏️ Editar</button>
-                    <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem; color:#ff6b6b;" onclick="removerBebida('${b.id}')">🗑️</button>
-                  </div>`
-                : ''
-            }
-          </div>
-        </article>
-      `;
-    })
-    .join('');
-}
-
-async function incrementarCompra(id) {
-  const b = await SommeliStorage.obterBebidaPorId(id);
-  if (!b) return;
-  b.interacao = b.interacao || {};
-  b.interacao.vezesComprado = (b.interacao.vezesComprado || 0) + 1;
-  b.interacao.jaTomou = true;
-  await SommeliStorage.salvarBebida(b);
-  await atualizarCatalogo();
-}
-
-async function removerBebida(id) {
-  if (!confirm('Remover esta bebida do seu catálogo?')) return;
-  await SommeliStorage.excluirBebida(id);
-  await atualizarCatalogo();
-}
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-// ==========================================================================
-// 6. MODAL DE FICHA COMPLETA + SIMILARES E VARIAÇÕES DA MESMA MARCA
-// ==========================================================================
-function configurarModalDetalhes() {
-  const modal = document.getElementById('modal-detalhes');
-  document.getElementById('btn-fechar-modal').addEventListener('click', fecharModalDetalhes);
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) fecharModalDetalhes();
-  });
-}
-
-function fecharModalDetalhes() {
-  document.getElementById('modal-detalhes').classList.add('oculta');
-}
-
-async function abrirDetalhesBebida(id) {
-  const b = await SommeliStorage.obterBebidaPorId(id);
-  if (!b) return;
-
-  const foto = b.fotoRotuloUrl || FOTO_PADRAO;
-  const marcaNormalizada = (b.marca || '').toLowerCase().trim();
-
-  // Busca outras bebidas da mesma marca no catálogo
-  const mesmaMarca = marcaNormalizada
-    ? catalogoCache.filter(
-        (item) => item.id !== b.id && (item.marca || '').toLowerCase().trim() === marcaNormalizada
-      )
-    : [];
-
-  // Busca produtos similares (mesma categoria e mesmo dulçor, excluindo os já listados na mesma marca)
-  const similares = catalogoCache.filter(
-    (item) =>
-      item.id !== b.id &&
-      item.categoria === b.categoria &&
-      item.fichaTecnica?.dulcor === b.fichaTecnica?.dulcor &&
-      !mesmaMarca.some((m) => m.id === item.id)
-  );
-
-  const renderListaRelacionada = (itens, vazioMsg) => {
-    if (!itens.length) return `<p style="color: var(--texto-secundario); font-size: 0.85rem;">${vazioMsg}</p>`;
-    return itens
-      .map(
-        (item) => `
-        <div class="relacionado-item" onclick="abrirDetalhesBebida('${item.id}')" style="cursor:pointer;">
-          <span>${item.interacao?.favorito ? '⭐ ' : ''}${escapeHtml(item.nome)}</span>
-          <span style="color: var(--dourado-destaque);">★ ${item.avaliacao?.estrelasPessoais ?? 0}/5</span>
-        </div>
-      `
-      )
-      .join('');
-  };
-
-  document.getElementById('detalhe-titulo').textContent = b.nome;
-  document.getElementById('detalhe-corpo').innerHTML = `
-    <div class="detalhe-hero">
-      <img src="${foto}" alt="${escapeHtml(b.nome)}">
-      <div>
-        <p style="color: var(--dourado-destaque); font-weight: 600;">${escapeHtml(b.marca || 'Marca não informada')}</p>
-        <p style="font-size: 0.85rem; color: var(--texto-secundario); margin: 4px 0;">
-          ${escapeHtml(b.categoria.toUpperCase())} ${b.fichaTecnica?.variacaoSabor ? '• ' + escapeHtml(b.fichaTecnica.variacaoSabor) : ''}
-        </p>
-        <p style="font-size: 0.9rem; margin-top: 6px;">
-          ⭐ Nota: <strong>${b.avaliacao?.estrelasPessoais ?? 0}/5</strong> • 🛒 <strong>${b.interacao?.vezesComprado ?? 0}x</strong>
-        </p>
+    <!-- TELA 1: MEU CATÁLOGO -->
+    <section id="tela-catalogo" class="tela ativa">
+      <div class="barra-busca">
+        <input type="search" id="input-busca-rapida" placeholder="Buscar por nome, marca ou categoria...">
       </div>
+
+      <div class="resumo-stats">
+        <span>Total: <strong id="stat-total">0</strong></span>
+        <span>Favoritos: <strong id="stat-favoritos">0</strong></span>
+      </div>
+
+      <div id="lista-bebidas" class="cards-grid">
+        <p class="estado-vazio">Nenhuma bebida cadastrada ainda. Toque em "+ Adicionar" para começar!</p>
+      </div>
+    </section>
+
+    <!-- TELA 2: CADASTRAR / EDITAR BEBIDA -->
+    <section id="tela-cadastro" class="tela oculta">
+      <h2 id="titulo-form">Nova Bebida</h2>
+      
+      <form id="form-bebida">
+        <input type="hidden" id="bebida-id">
+
+        <!-- Foto do Rótulo -->
+        <div class="campo-grupo">
+          <label for="input-foto">Foto do Rótulo</label>
+          <input type="file" id="input-foto" accept="image/*" capture="environment">
+          <div id="preview-container" class="preview-box oculta">
+            <img id="img-preview" src="" alt="Prévia do rótulo">
+          </div>
+          <button type="button" id="btn-ler-rotulo-ia" class="btn-pro-locked">
+            ✨ Ler Rótulo com IA (Versão Pro)
+          </button>
+        </div>
+
+        <!-- Identificação Básica -->
+        <div class="campo-grupo">
+          <label for="nome">Nome da Bebida *</label>
+          <input type="text" id="nome" required placeholder="Ex: Casillero del Diablo Cabernet">
+        </div>
+
+        <div class="campo-duplo">
+          <div class="campo-grupo">
+            <label for="marca">Marca</label>
+            <input type="text" id="marca" placeholder="Ex: Concha y Toro">
+          </div>
+          <div class="campo-grupo">
+            <label for="categoria">Categoria *</label>
+            <select id="categoria" required>
+              <option value="vinho">Vinho</option>
+              <option value="cerveja">Cerveja</option>
+              <option value="destilado">Destilado</option>
+              <option value="espumante">Espumante</option>
+              <option value="licor">Licor</option>
+              <option value="outro">Outro</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Ficha Técnica -->
+        <div class="campo-duplo">
+          <div class="campo-grupo">
+            <label for="abv">ABV (% Álcool)</label>
+            <input type="number" id="abv" step="0.1" min="0" max="100" placeholder="Ex: 13.5">
+          </div>
+          <div class="campo-grupo">
+            <label for="dulcor">Nível de Dulçor</label>
+            <select id="dulcor">
+              <option value="dry">Dry (Seco)</option>
+              <option value="semi-dry">Semi-dry (Meio-seco)</option>
+              <option value="sweet">Sweet (Suave/Doce)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="campo-duplo">
+          <div class="campo-grupo">
+            <label for="acucar">Açúcar (mg ou g/L)</label>
+            <input type="number" id="acucar" step="0.1" min="0" placeholder="Ex: 3.2">
+          </div>
+          <div class="campo-grupo">
+            <label for="preco">Preço Pago ($)</label>
+            <input type="number" id="preco" step="0.01" min="0" placeholder="Ex: 18.99">
+          </div>
+        </div>
+
+        <div class="campo-duplo">
+          <div class="campo-grupo">
+            <label for="tamanho">Tamanho (ml)</label>
+            <input type="number" id="tamanho" placeholder="Ex: 750">
+          </div>
+          <div class="campo-grupo">
+            <label for="variacao">Variação / Sabor</label>
+            <input type="text" id="variacao" placeholder="Ex: Reserva Especial">
+          </div>
+        </div>
+
+        <!-- Avaliação Pessoal -->
+        <div class="campo-grupo">
+          <label for="veredito">Você compraria de novo?</label>
+          <select id="veredito">
+            <option value="sim">👍 Sim (Aprovado)</option>
+            <option value="mais-ou-menos">🤔 Mais ou menos</option>
+            <option value="nao">👎 Não</option>
+          </select>
+        </div>
+
+        <div class="campo-duplo">
+          <div class="campo-grupo">
+            <label for="estrelas">Sua Nota (0 a 5)</label>
+            <input type="number" id="estrelas" step="0.5" min="0" max="5" value="4">
+          </div>
+          <div class="campo-grupo">
+            <label for="vezes-comprado">Vezes Comprado</label>
+            <input type="number" id="vezes-comprado" min="0" value="1">
+          </div>
+        </div>
+
+        <div class="campo-checkboxes">
+          <label><input type="checkbox" id="favorito"> ⭐ Marcar como Favorito</label>
+          <label><input type="checkbox" id="ja-tomou" checked> ✅ Já experimentei</label>
+        </div>
+
+        <div class="campo-grupo">
+          <label for="review">Seu Review / Notas de Degustação</label>
+          <textarea id="review" rows="3" placeholder="O que achou do aroma, sabor, harmonização..."></textarea>
+        </div>
+
+        <!-- Anotações Privadas -->
+        <div class="campo-grupo">
+          <label for="anotacoes-privadas">Anotações Privadas (Só você vê)</label>
+          <textarea id="anotacoes-privadas" rows="2" placeholder="Ex: Comprei na LCBO em promoção, ótimo para presentear..."></textarea>
+        </div>
+
+        <div class="acoes-form">
+          <button type="submit" class="btn-primario">Salvar Bebida</button>
+          <button type="button" id="btn-cancelar-form" class="btn-secundario">Cancelar</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- TELA 3: BUSCA POR SUGESTÃO (FASE 3 - FILTROS ANALÍTICOS COMPLETOS) -->
+    <section id="tela-sugestao" class="tela oculta">
+      <h2>O que beber hoje?</h2>
+
+      <div class="filtros-box">
+        <div class="campo-grupo">
+          <label for="filtro-palavras-chave">Palavras-chave (separe por vírgula)</label>
+          <input type="search" id="filtro-palavras-chave" placeholder="Ex: carnes, sobremesa, LCBO, inverno">
+        </div>
+
+        <div class="campo-duplo">
+          <div class="campo-grupo">
+            <label for="filtro-categoria">Categoria</label>
+            <select id="filtro-categoria">
+              <option value="todas">Todas</option>
+              <option value="vinho">Vinho</option>
+              <option value="cerveja">Cerveja</option>
+              <option value="destilado">Destilado</option>
+              <option value="espumante">Espumante</option>
+              <option value="licor">Licor</option>
+              <option value="outro">Outro</option>
+            </select>
+          </div>
+          <div class="campo-grupo">
+            <label for="filtro-dulcor">Dulçor</label>
+            <select id="filtro-dulcor">
+              <option value="todos">Qualquer</option>
+              <option value="dry">Dry (Seco)</option>
+              <option value="semi-dry">Semi-dry (Meio-seco)</option>
+              <option value="sweet">Sweet (Suave/Doce)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="campo-duplo">
+          <div class="campo-grupo">
+            <label for="filtro-abv-min">ABV Mínimo (%)</label>
+            <input type="number" id="filtro-abv-min" step="0.1" min="0" max="100" placeholder="Ex: 4.0">
+          </div>
+          <div class="campo-grupo">
+            <label for="filtro-abv-max">ABV Máximo (%)</label>
+            <input type="number" id="filtro-abv-max" step="0.1" min="0" max="100" placeholder="Ex: 14.5">
+          </div>
+        </div>
+
+        <div class="campo-duplo">
+          <div class="campo-grupo">
+            <label for="filtro-acucar-min">Açúcar Mín. (mg/g)</label>
+            <input type="number" id="filtro-acucar-min" step="0.1" min="0" placeholder="Ex: 10">
+          </div>
+          <div class="campo-grupo">
+            <label for="filtro-acucar-max">Açúcar Máx. (mg/g)</label>
+            <input type="number" id="filtro-acucar-max" step="0.1" min="0" placeholder="Ex: 25">
+          </div>
+        </div>
+
+        <div class="campo-duplo">
+          <div class="campo-grupo">
+            <label for="filtro-preco-max">Preço Máximo ($)</label>
+            <input type="number" id="filtro-preco-max" step="0.01" min="0" placeholder="Ex: 30">
+          </div>
+          <div class="campo-grupo">
+            <label for="filtro-ja-tomou">Histórico</label>
+            <select id="filtro-ja-tomou">
+              <option value="todos">Todas</option>
+              <option value="sim">Já tomei</option>
+              <option value="nao">Ainda não tomei</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="acoes-sugestao">
+          <button type="button" id="btn-filtrar" class="btn-primario">🔍 Filtrar Sugestões</button>
+          <button type="button" id="btn-surpreenda" class="btn-destaque">🎲 Surpreenda-me</button>
+        </div>
+
+        <button type="button" id="btn-limpar-filtros" class="btn-secundario" style="margin-top: 10px;">
+          🧹 Limpar Filtros
+        </button>
+
+        <button type="button" id="btn-ia-match" class="btn-pro-locked">
+          🧠 Consultar IA de Match de Paladar (Versão Pro)
+        </button>
+      </div>
+
+      <div id="resultado-sugestoes"></div>
+    </section>
+
+    <!-- TELA 4: PERFIL E PREFERÊNCIAS -->
+    <section id="tela-perfil" class="tela oculta">
+      <h2>Preferências & Plano</h2>
+      
+      <div class="campo-grupo">
+        <label for="nunca-sugerir">Nunca Sugerir (separe por vírgula)</label>
+        <input type="text" id="nunca-sugerir" placeholder="Ex: licor, absinto, cerveja ipa">
+      </div>
+
+      <button type="button" id="btn-salvar-perfil" class="btn-primario">Salvar Preferências</button>
+
+      <!-- Botão para popular exemplos de teste -->
+      <div class="card-upgrade" style="border-color: var(--borda-sutil);">
+        <h3 style="color: var(--texto-principal);">🧪 Ambiente de Testes</h3>
+        <p>Quer visualizar o catálogo funcionando agora? Adicione 4 bebidas de exemplo ao seu banco local com um toque.</p>
+        <button type="button" id="btn-popular-demo" class="btn-secundario">Carregar Bebidas de Exemplo</button>
+      </div>
+
+      <div class="card-upgrade">
+        <h3>🚀 Sommeli-eh Pro</h3>
+        <p>Sincronize na nuvem, leia rótulos automaticamente pela câmera, compare preços online e receba notas de Match com Inteligência Artificial.</p>
+        <button type="button" id="btn-simular-upgrade" class="btn-destaque">Conhecer Versão Pro</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL DE FICHA COMPLETA DA BEBIDA -->
+  <div id="modal-detalhes" class="modal-overlay oculta" role="dialog" aria-modal="true">
+    <div class="modal-conteudo">
+      <div class="modal-topo">
+        <h2 id="detalhe-titulo" style="margin-bottom: 0;">Ficha Técnica</h2>
+        <button type="button" id="btn-fechar-modal" class="btn-icon" aria-label="Fechar ficha">✖️</button>
+      </div>
+      <div id="detalhe-corpo"></div>
     </div>
+  </div>
 
-    <div class="detalhe-grid">
-      <div><span style="color:var(--texto-secundario);">ABV:</span> <strong>${b.fichaTecnica?.abv ? b.fichaTecnica.abv + '%' : '—'}</strong></div>
-      <div><span style="color:var(--texto-secundario);">Dulçor:</span> <strong>${escapeHtml(b.fichaTecnica?.dulcor || '—')}</strong></div>
-      <div><span style="color:var(--texto-secundario);">Açúcar:</span> <strong>${b.fichaTecnica?.acucarMg ? b.fichaTecnica.acucarMg + ' mg/g' : '—'}</strong></div>
-      <div><span style="color:var(--texto-secundario);">Tamanho:</span> <strong>${b.fichaTecnica?.tamanhoMl ? b.fichaTecnica.tamanhoMl + ' ml' : '—'}</strong></div>
-      <div><span style="color:var(--texto-secundario);">Preço Pago:</span> <strong>${b.precoPago ? '$' + Number(b.precoPago).toFixed(2) : '—'}</strong></div>
-      <div><span style="color:var(--texto-secundario);">Status:</span> <strong>${b.interacao?.jaTomou ? 'Já experimentei' : 'Quero provar'}</strong></div>
-    </div>
+  <!-- BARRA DE NAVEGAÇÃO INFERIOR (THUMB-FRIENDLY) -->
+  <nav class="bottom-nav">
+    <button type="button" class="nav-btn ativa" data-alvo="tela-catalogo">📚 Catálogo</button>
+    <button type="button" class="nav-btn" data-alvo="tela-cadastro">➕ Adicionar</button>
+    <button type="button" class="nav-btn" data-alvo="tela-sugestao">🎯 Sugestão</button>
+  </nav>
 
-    ${
-      b.avaliacao?.reviewPessoal
-        ? `<div class="detalhe-bloco"><h4>Review & Degustação</h4><p>${escapeHtml(b.avaliacao.reviewPessoal)}</p></div>`
-        : ''
-    }
-
-    ${
-      b.avaliacao?.anotacoesPrivadas
-        ? `<div class="detalhe-bloco"><h4>🔒 Anotações Privadas</h4><p>${escapeHtml(b.avaliacao.anotacoesPrivadas)}</p></div>`
-        : ''
-    }
-
-    <div class="detalhe-bloco">
-      <h4>🏷️ Outras Variações da Mesma Marca</h4>
-      ${renderListaRelacionada(mesmaMarca, 'Nenhuma outra bebida desta marca no seu catálogo.')}
-    </div>
-
-    <div class="detalhe-bloco">
-      <h4>🍷 Produtos Similares (${escapeHtml(b.categoria)} • ${escapeHtml(b.fichaTecnica?.dulcor || 'dry')})</h4>
-      ${renderListaRelacionada(similares, 'Nenhum produto similar encontrado no seu catálogo.')}
-    </div>
-
-    <button type="button" class="btn-primario" onclick="abrirEdicaoBebida('${b.id}')">✏️ Editar Ficha Completa</button>
-  `;
-
-  document.getElementById('modal-detalhes').classList.remove('oculta');
-}
-
-// ==========================================================================
-// 7. BUSCA POR SUGESTÃO E MODO "SURPREENDA-ME"
-// ==========================================================================
-function filtrarCandidatas() {
-  const cat = document.getElementById('filtro-categoria').value;
-  const dulcor = document.getElementById('filtro-dulcor').value;
-  const precoMax = parseFloat(document.getElementById('filtro-preco-max').value);
-  const jaTomou = document.getElementById('filtro-ja-tomou').value;
-  const bloqueados = (perfilCache.nuncaSugerir || []).map((t) => t.toLowerCase());
-
-  return catalogoCache.filter((b) => {
-    const textoCompleto = `${b.nome} ${b.marca} ${b.categoria} ${b.fichaTecnica?.variacaoSabor || ''}`.toLowerCase();
-    if (bloqueados.some((termo) => termo && textoCompleto.includes(termo))) {
-      return false;
-    }
-
-    if (cat !== 'todas' && b.categoria !== cat) return false;
-    if (dulcor !== 'todos' && b.fichaTecnica?.dulcor !== dulcor) return false;
-    if (!isNaN(precoMax) && b.precoPago && b.precoPago > precoMax) return false;
-    if (jaTomou === 'sim' && !b.interacao?.jaTomou) return false;
-    if (jaTomou === 'nao' && b.interacao?.jaTomou) return false;
-
-    return true;
-  });
-}
-
-function configurarEventosSugestao() {
-  document.getElementById('btn-filtrar').addEventListener('click', () => {
-    const resultados = filtrarCandidatas().sort(
-      (a, b) => (b.avaliacao?.estrelasPessoais || 0) - (a.avaliacao?.estrelasPessoais || 0)
-    );
-    renderizarCards(resultados, 'resultado-sugestoes', false);
-  });
-
-  document.getElementById('btn-surpreenda').addEventListener('click', () => {
-    const candidatas = filtrarCandidatas().filter(
-      (b) => b.avaliacao?.veredito !== 'nao'
-    );
-
-    if (!candidatas.length) {
-      renderizarCards([], 'resultado-sugestoes', false);
-      return;
-    }
-
-    const sorteada = candidatas[Math.floor(Math.random() * candidatas.length)];
-    renderizarCards([sorteada], 'resultado-sugestoes', false);
-  });
-
-  document.getElementById('btn-ia-match').addEventListener('click', () => {
-    alert('🧠 O cálculo de Match de Paladar com IA está disponível no Sommeli-eh Pro!');
-  });
-}
-
-// ==========================================================================
-// 8. PERFIL, PREFERÊNCIAS E DADOS DE DEMONSTRAÇÃO
-// ==========================================================================
-function configurarEventosPerfil() {
-  document.getElementById('btn-salvar-perfil').addEventListener('click', async () => {
-    const raw = document.getElementById('nunca-sugerir').value;
-    const lista = raw
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
-
-    perfilCache = await SommeliStorage.salvarPerfil({ nuncaSugerir: lista });
-    alert('✅ Preferências salvas no dispositivo!');
-  });
-
-  document.getElementById('btn-popular-demo').addEventListener('click', async () => {
-    const exemplos = [
-      {
-        nome: 'Casillero del Diablo Cabernet Sauvignon',
-        marca: 'Concha y Toro',
-        categoria: 'vinho',
-        fichaTecnica: { abv: 13.5, dulcor: 'dry', acucarMg: 3.0, tamanhoMl: 750, variacaoSabor: 'Reserva' },
-        precoPago: 16.95,
-        avaliacao: { veredito: 'sim', estrelasPessoais: 4.5, reviewPessoal: 'Encorpado, ótimo custo-benefício para carnes.', anotacoesPrivadas: 'Sempre tem na LCBO.' },
-        interacao: { favorito: true, vezesComprado: 3, jaTomou: true }
-      },
-      {
-        nome: 'Casillero del Diablo Carmenere',
-        marca: 'Concha y Toro',
-        categoria: 'vinho',
-        fichaTecnica: { abv: 13.5, dulcor: 'dry', acucarMg: 3.5, tamanhoMl: 750, variacaoSabor: 'Carmenere' },
-        precoPago: 16.95,
-        avaliacao: { veredito: 'sim', estrelasPessoais: 4.0, reviewPessoal: 'Notas de frutas escuras e toque especiado.', anotacoesPrivadas: 'Testar com massas.' },
-        interacao: { favorito: false, vezesComprado: 1, jaTomou: true }
-      },
-      {
-        nome: 'Steam Whistle Pilsner',
-        marca: 'Steam Whistle',
-        categoria: 'cerveja',
-        fichaTecnica: { abv: 5.0, dulcor: 'dry', acucarMg: 1.2, tamanhoMl: 473, variacaoSabor: 'Premium Pilsner' },
-        precoPago: 3.65,
-        avaliacao: { veredito: 'sim', estrelasPessoais: 4.5, reviewPessoal: 'Refrescante, amargor limpo e equilibrado.', anotacoesPrivadas: 'Lata verde 473ml.' },
-        interacao: { favorito: true, vezesComprado: 5, jaTomou: true }
-      },
-      {
-        nome: 'Bailey’s Original Irish Cream',
-        marca: 'Baileys',
-        categoria: 'licor',
-        fichaTecnica: { abv: 17.0, dulcor: 'sweet', acucarMg: 20.0, tamanhoMl: 750, variacaoSabor: 'Original' },
-        precoPago: 32.95,
-        avaliacao: { veredito: 'mais-ou-menos', estrelasPessoais: 3.5, reviewPessoal: 'Muito doce, bom apenas com gelo ou café.', anotacoesPrivadas: 'Comprar só no inverno.' },
-        interacao: { favorito: false, vezesComprado: 1, jaTomou: true }
-      }
-    ];
-
-    for (const item of exemplos) {
-      await SommeliStorage.salvarBebida(item);
-    }
-
-    await atualizarCatalogo();
-    alternarTela('tela-catalogo');
-    alert('🍷 4 bebidas de exemplo adicionadas! Toque em uma delas para ver a ficha completa e similares.');
-  });
-
-  document.getElementById('btn-simular-upgrade').addEventListener('click', () => {
-    alert(
-      '🚀 Sommeli-eh Pro:\n' +
-      '• Backup e sincronização na nuvem\n' +
-      '• Leitura de rótulos pela câmera (OCR IA)\n' +
-      '• Match inteligente de paladar e pesquisa de preços'
-    );
-  });
-}
+  <script src="storage.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

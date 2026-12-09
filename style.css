@@ -1,13 +1,4 @@
-/* =========================================
-   RESET & VARIÁVEIS DE TEMA (ADEGA MODERNA)
-   ========================================= */
-:root {
-  --bg-principal: #121013;
-  --bg-card: #1E1A20;
-  --bg-input: #2A242D;
-  --vinho-primario: #8E2438;
-  --vinho-hover: #A82C44;
-  --dourado-destaque: #D4AF37;
+7;
   --texto-principal: #F5F2F7;
   --texto-secundario: #A89FB0;
   --borda-sutil: #362E3A;
@@ -246,7 +237,7 @@ button:active {
   border: 1px dashed var(--dourado-destaque);
   font-size: 0.9rem;
   width: 100%;
-  margin-top: 6px;
+  margin-top: 10px;
 }
 
 .acoes-form, .acoes-sugestao {
@@ -281,6 +272,30 @@ button:active {
   margin-top: 12px;
 }
 
+.sugestoes-secao {
+  margin-top: 18px;
+}
+
+.sugestoes-secao-titulo {
+  font-size: 1rem;
+  color: var(--dourado-destaque);
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sugestoes-secao-titulo.parcial {
+  color: var(--texto-principal);
+}
+
+.sugestoes-secao-subtitulo {
+  font-size: 0.82rem;
+  color: var(--texto-secundario);
+  margin-bottom: 10px;
+  line-height: 1.35;
+}
+
 .bebida-card {
   background-color: var(--bg-card);
   border: 1px solid var(--borda-sutil);
@@ -289,6 +304,11 @@ button:active {
   display: flex;
   gap: 12px;
   align-items: center;
+}
+
+.bebida-card.card-parcial {
+  border-style: dashed;
+  opacity: 0.94;
 }
 
 .bebida-thumb {
@@ -326,6 +346,12 @@ button:active {
   background-color: var(--bg-input);
   padding: 3px 8px;
   border-radius: 6px;
+}
+
+.tag-alerta {
+  background-color: rgba(237, 108, 2, 0.16);
+  color: #FFB74D;
+  border: 1px solid rgba(237, 108, 2, 0.35);
 }
 
 .estado-vazio {
