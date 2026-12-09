@@ -78,7 +78,7 @@ const SommeliStorage = {
 
       request.onsuccess = () => {
         // Ordena da mais recente para a mais antiga
-        const lista = request.result.sort((a, b) => 
+        const lista = request.result.sort((a, b) =>
           new Date(b.atualizadoEm) - new Date(a.atualizadoEm)
         );
         resolve(lista);
@@ -146,5 +146,89 @@ const SommeliStorage = {
       };
       request.onerror = () => reject(request.error);
     });
+  },
+
+  // 8. Exportar Backup Completo em JSON (Bebidas + Fotos Base64 + Perfil)
+  async exportarBackupJson(userId = 'usuario_demo') {
+    const bebidas = await this.listarBebidas(userId);
+    const perfil = await this.obterPerfil(userId);
+
+    return {
+      app: 'Sommeli-eh',
+      versaoSchema: 1,
+      exportadoEm: new Date().toISOString(),
+      perfil: {
+        nuncaSugerir: Array.isArray(perfil.nuncaSugerir) ? perfil.nuncaSugerir : []
+      },
+      bebidas
+    };
+  },
+
+  // 9. Importar Backup JSON em Modo Mesclar (Nunca apaga registros locais existentes)
+  async importarBackupJsonMesclar(dadosBackup, userId = 'usuario_demo') {
+    if (!dadosBackup || typeof dadosBackup !== 'object') {
+      throw new Error('Arquivo JSON inválido.');
+    }
+
+    const bebidasImportadas = Array.isArray(dadosBackup.bebidas) ? dadosBackup.bebidas : null;
+    if (!bebidasImportadas) {
+      throw new Error('O arquivo selecionado não contém uma lista válida de bebidas.');
+    }
+
+    await this.init();
+
+    // Mescla lista "Nunca Sugerir" sem duplicar itens
+    const perfilAtual = await this.obterPerfil(userId);
+    const listaAtual = Array.isArray(perfilAtual.nuncaSugerir) ? perfilAtual.nuncaSugerir : [];
+    const listaNova = Array.isArray(dadosBackup.perfil?.nuncaSugerir)
+      ? dadosBackup.perfil.nuncaSugerir.map((t) => String(t).trim()).filter(Boolean)
+      : [];
+
+    const mapaTermos = new Map();
+    [...listaAtual, ...listaNova].forEach((termo) => {
+      const chave = termo.toLowerCase();
+      if (!mapaTermos.has(chave)) {
+        mapaTermos.set(chave, termo);
+      }
+    });
+    const perfilMesclado = await this.salvarPerfil({
+      nuncaSugerir: Array.from(mapaTermos.values())
+    });
+
+    // Mescla bebidas no IndexedDB via put (atualiza se ID existir, insere se for nova)
+    let totalProcessadas = 0;
+    await new Promise((resolve, reject) => {
+      const tx = this.db.transaction([STORE_BEBIDAS], 'readwrite');
+      const store = tx.objectStore(STORE_BEBIDAS);
+
+      for (const item of bebidasImportadas) {
+        if (!item || typeof item !== 'object' || !item.nome) continue;
+
+        const registroLimpo = {
+          ...item,
+          id:
+            typeof item.id === 'string' && item.id.trim()
+              ? item.id.trim()
+              : 'beb_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+          userId,
+          nome: String(item.nome).trim(),
+          marca: item.marca ? String(item.marca).trim() : '',
+          categoria: item.categoria ? String(item.categoria).trim() : 'outro',
+          fotoRotuloUrl: typeof item.fotoRotuloUrl === 'string' ? item.fotoRotuloUrl : '',
+          atualizadoEm: item.atualizadoEm || new Date().toISOString()
+        };
+
+        store.put(registroLimpo);
+        totalProcessadas += 1;
+      }
+
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    });
+
+    return {
+      bebidasImportadas: totalProcessadas,
+      perfil: perfilMesclado
+    };
   }
 };

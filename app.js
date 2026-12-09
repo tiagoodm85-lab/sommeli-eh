@@ -1,5 +1,5 @@
 /* ==========================================================================
-   APP.JS — Lógica Principal, Compressão de Fotos, CRUD, Ficha e Sugestões
+   APP.JS — Lógica Principal, Compressão de Fotos, CRUD, Ficha, Sugestões e Backup
    ========================================================================== */
 
 let fotoAtualBase64 = '';
@@ -252,7 +252,7 @@ function gerarHtmlCardBebida(b, { comAcoes = true, parcialInfo = '' } = {}) {
   const foto = b.fotoRotuloUrl || FOTO_PADRAO;
   const favIcon = b.interacao?.favorito ? '⭐ ' : '';
   const abvTxt = b.fichaTecnica?.abv !== null && b.fichaTecnica?.abv !== undefined ? `${b.fichaTecnica.abv}% ABV` : '';
-  const acucarTxt = b.fichaTecnica?.acucarMg !== null && b.fichaTecnica?.acucarMg !== undefined ? `${b.fichaTecnica.acucarMg} mg açúcar` : '';
+  const acucarTxt = b.fichaTecnica?.acucarMg !== null && b.fichaTecnica?.acucarMg !== undefined ? `${b.fichaTecnica.acucarMg} g/L açúcar` : '';
   const precoTxt = b.precoPago !== null && b.precoPago !== undefined ? `$${Number(b.precoPago).toFixed(2)}` : '';
   const estrelas = b.avaliacao?.estrelasPessoais ?? 0;
   const compras = b.interacao?.vezesComprado ?? 0;
@@ -405,7 +405,7 @@ async function abrirDetalhesBebida(id) {
     <div class="detalhe-grid">
       <div><span style="color:var(--texto-secundario);">ABV:</span> <strong>${b.fichaTecnica?.abv !== null && b.fichaTecnica?.abv !== undefined ? b.fichaTecnica.abv + '%' : '—'}</strong></div>
       <div><span style="color:var(--texto-secundario);">Dulçor:</span> <strong>${escapeHtml(b.fichaTecnica?.dulcor || '—')}</strong></div>
-      <div><span style="color:var(--texto-secundario);">Açúcar:</span> <strong>${b.fichaTecnica?.acucarMg !== null && b.fichaTecnica?.acucarMg !== undefined ? b.fichaTecnica.acucarMg + ' mg/g' : '—'}</strong></div>
+      <div><span style="color:var(--texto-secundario);">Açúcar:</span> <strong>${b.fichaTecnica?.acucarMg !== null && b.fichaTecnica?.acucarMg !== undefined ? b.fichaTecnica.acucarMg + ' g/L' : '—'}</strong></div>
       <div><span style="color:var(--texto-secundario);">Tamanho:</span> <strong>${b.fichaTecnica?.tamanhoMl ? b.fichaTecnica.tamanhoMl + ' ml' : '—'}</strong></div>
       <div><span style="color:var(--texto-secundario);">Preço Pago:</span> <strong>${b.precoPago !== null && b.precoPago !== undefined ? '$' + Number(b.precoPago).toFixed(2) : '—'}</strong></div>
       <div><span style="color:var(--texto-secundario);">Status:</span> <strong>${b.interacao?.jaTomou ? 'Já experimentei' : 'Quero provar'}</strong></div>
@@ -664,7 +664,7 @@ function configurarEventosSugestao() {
 }
 
 // ==========================================================================
-// 8. PERFIL, PREFERÊNCIAS E DADOS DE DEMONSTRAÇÃO
+// 8. PERFIL, BACKUP JSON (EXPORTAR / MESCLAR) E DADOS DE DEMONSTRAÇÃO
 // ==========================================================================
 function configurarEventosPerfil() {
   document.getElementById('btn-salvar-perfil').addEventListener('click', async () => {
@@ -676,6 +676,59 @@ function configurarEventosPerfil() {
 
     perfilCache = await SommeliStorage.salvarPerfil({ nuncaSugerir: lista });
     alert('✅ Preferências salvas no dispositivo!');
+  });
+
+  // Exportar Backup JSON
+  document.getElementById('btn-exportar-backup').addEventListener('click', async () => {
+    try {
+      const payload = await SommeliStorage.exportarBackupJson();
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+
+      const dataHoje = new Date().toISOString().slice(0, 10);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `sommeli-eh-backup-${dataHoje}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('Erro ao exportar backup JSON.');
+      console.error(err);
+    }
+  });
+
+  // Importar Backup JSON (Modo Mesclar)
+  const inputBackup = document.getElementById('input-importar-backup');
+  document.getElementById('btn-importar-backup').addEventListener('click', () => {
+    inputBackup.value = '';
+    inputBackup.click();
+  });
+
+  inputBackup.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (evento) => {
+      try {
+        const dados = JSON.parse(evento.target.result);
+        const resultado = await SommeliStorage.importarBackupJsonMesclar(dados);
+
+        perfilCache = resultado.perfil;
+        document.getElementById('nunca-sugerir').value = (perfilCache.nuncaSugerir || []).join(', ');
+        await atualizarCatalogo();
+
+        alert(`✅ Backup importado com sucesso! ${resultado.bebidasImportadas} bebida(s) mesclada(s) ao catálogo.`);
+      } catch (err) {
+        alert('❌ Não foi possível importar o arquivo: ' + (err.message || 'JSON inválido.'));
+        console.error(err);
+      }
+    };
+    reader.onerror = () => alert('❌ Erro ao ler o arquivo selecionado.');
+    reader.readAsText(file);
   });
 
   document.getElementById('btn-popular-demo').addEventListener('click', async () => {

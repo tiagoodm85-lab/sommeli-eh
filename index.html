@@ -98,7 +98,7 @@
 
         <div class="campo-duplo">
           <div class="campo-grupo">
-            <label for="acucar">Açúcar (mg ou g/L)</label>
+            <label for="acucar">Açúcar (g/L)</label>
             <input type="number" id="acucar" step="0.1" min="0" placeholder="Ex: 3.2">
           </div>
           <div class="campo-grupo">
@@ -209,11 +209,11 @@
 
         <div class="campo-duplo">
           <div class="campo-grupo">
-            <label for="filtro-acucar-min">Açúcar Mín. (mg/g)</label>
+            <label for="filtro-acucar-min">Açúcar Mín. (g/L)</label>
             <input type="number" id="filtro-acucar-min" step="0.1" min="0" placeholder="Ex: 10">
           </div>
           <div class="campo-grupo">
-            <label for="filtro-acucar-max">Açúcar Máx. (mg/g)</label>
+            <label for="filtro-acucar-max">Açúcar Máx. (g/L)</label>
             <input type="number" id="filtro-acucar-max" step="0.1" min="0" placeholder="Ex: 25">
           </div>
         </div>
@@ -250,7 +250,7 @@
       <div id="resultado-sugestoes"></div>
     </section>
 
-    <!-- TELA 4: PERFIL E PREFERÊNCIAS -->
+    <!-- TELA 4: PERFIL, BACKUP E PREFERÊNCIAS -->
     <section id="tela-perfil" class="tela oculta">
       <h2>Preferências & Plano</h2>
       
@@ -260,6 +260,17 @@
       </div>
 
       <button type="button" id="btn-salvar-perfil" class="btn-primario">Salvar Preferências</button>
+
+      <!-- Backup & Portabilidade JSON (Fase 3) -->
+      <div class="card-upgrade" style="border-color: var(--borda-sutil);">
+        <h3 style="color: var(--texto-principal);">💾 Backup & Portabilidade (JSON)</h3>
+        <p>Exporte todo o seu catálogo (com fotos) e preferências para guardar com segurança ou transferir para outro aparelho. Ao importar, seus dados novos serão mesclados sem apagar os atuais.</p>
+        <div class="acoes-sugestao" style="margin-top: 0;">
+          <button type="button" id="btn-exportar-backup" class="btn-secundario">📤 Exportar JSON</button>
+          <button type="button" id="btn-importar-backup" class="btn-secundario">📥 Importar (Mesclar)</button>
+        </div>
+        <input type="file" id="input-importar-backup" accept=".json,application/json" class="oculta">
+      </div>
 
       <!-- Botão para popular exemplos de teste -->
       <div class="card-upgrade" style="border-color: var(--borda-sutil);">
