@@ -1,5 +1,5 @@
 /* ==========================================================================
-   APP.JS — Lógica Principal, Compressão de Fotos, CRUD, Ficha e Sugestões
+   APP.JS — Lógica Principal, Compressão de Fotos, CRUD, Ficha, Sugestões e Backup
    ========================================================================== */
 
 let fotoAtualBase64 = '';
@@ -77,9 +77,9 @@ function configurarNavegacao() {
 }
 
 // ==========================================================================
-// 3. COMPRESSÃO DE FOTO DO RÓTULO NO NAVEGADOR
+// 3. COMPRESSÃO DE FOTO DO RÓTULO NO NAVEGADOR (800px / ~120KB - Padrão ADR)
 // ==========================================================================
-function comprimirImagem(file, maxLargura = 600, qualidade = 0.75) {
+function comprimirImagem(file, maxLargura = 800, qualidade = 0.75) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -132,6 +132,9 @@ function configurarEventosFormulario() {
     e.preventDefault();
 
     const idExistente = document.getElementById('bebida-id').value;
+    const estrelasRaw = document.getElementById('estrelas').value.trim();
+    const vezesRaw = document.getElementById('vezes-comprado').value.trim();
+
     const bebida = {
       id: idExistente || undefined,
       nome: document.getElementById('nome').value.trim(),
@@ -140,21 +143,21 @@ function configurarEventosFormulario() {
       fotoRotuloUrl: fotoAtualBase64 || '',
       fichaTecnica: {
         abv: parseFloat(document.getElementById('abv').value) || null,
-        dulcor: document.getElementById('dulcor').value,
+        dulcor: document.getElementById('dulcor').value || '',
         acucarMg: parseFloat(document.getElementById('acucar').value) || null,
         tamanhoMl: parseInt(document.getElementById('tamanho').value, 10) || null,
         variacaoSabor: document.getElementById('variacao').value.trim()
       },
       precoPago: parseFloat(document.getElementById('preco').value) || null,
       avaliacao: {
-        veredito: document.getElementById('veredito').value,
-        estrelasPessoais: parseFloat(document.getElementById('estrelas').value) || 0,
+        veredito: document.getElementById('veredito').value || '',
+        estrelasPessoais: estrelasRaw !== '' ? parseFloat(estrelasRaw) : null,
         reviewPessoal: document.getElementById('review').value.trim(),
         anotacoesPrivadas: document.getElementById('anotacoes-privadas').value.trim()
       },
       interacao: {
         favorito: document.getElementById('favorito').checked,
-        vezesComprado: parseInt(document.getElementById('vezes-comprado').value, 10) || 0,
+        vezesComprado: vezesRaw !== '' ? parseInt(vezesRaw, 10) : 0,
         jaTomou: document.getElementById('ja-tomou').checked
       }
     };
@@ -179,6 +182,12 @@ function resetarFormulario() {
   document.getElementById('form-bebida').reset();
   document.getElementById('bebida-id').value = '';
   document.getElementById('titulo-form').textContent = 'Nova Bebida';
+  document.getElementById('categoria').value = '';
+  document.getElementById('dulcor').value = '';
+  document.getElementById('veredito').value = '';
+  document.getElementById('estrelas').value = '';
+  document.getElementById('vezes-comprado').value = '';
+  document.getElementById('ja-tomou').checked = false;
   fotoAtualBase64 = '';
   document.getElementById('img-preview').src = '';
   document.getElementById('preview-container').classList.add('oculta');
@@ -193,22 +202,22 @@ async function abrirEdicaoBebida(id) {
   document.getElementById('bebida-id').value = b.id;
   document.getElementById('nome').value = b.nome || '';
   document.getElementById('marca').value = b.marca || '';
-  document.getElementById('categoria').value = b.categoria || 'vinho';
+  document.getElementById('categoria').value = b.categoria || '';
 
   document.getElementById('abv').value = b.fichaTecnica?.abv ?? '';
-  document.getElementById('dulcor').value = b.fichaTecnica?.dulcor || 'dry';
+  document.getElementById('dulcor').value = b.fichaTecnica?.dulcor || '';
   document.getElementById('acucar').value = b.fichaTecnica?.acucarMg ?? '';
   document.getElementById('tamanho').value = b.fichaTecnica?.tamanhoMl ?? '';
   document.getElementById('variacao').value = b.fichaTecnica?.variacaoSabor || '';
 
   document.getElementById('preco').value = b.precoPago ?? '';
-  document.getElementById('veredito').value = b.avaliacao?.veredito || 'sim';
-  document.getElementById('estrelas').value = b.avaliacao?.estrelasPessoais ?? 4;
+  document.getElementById('veredito').value = b.avaliacao?.veredito || '';
+  document.getElementById('estrelas').value = b.avaliacao?.estrelasPessoais ?? '';
   document.getElementById('review').value = b.avaliacao?.reviewPessoal || '';
   document.getElementById('anotacoes-privadas').value = b.avaliacao?.anotacoesPrivadas || '';
 
   document.getElementById('favorito').checked = Boolean(b.interacao?.favorito);
-  document.getElementById('vezes-comprado').value = b.interacao?.vezesComprado ?? 1;
+  document.getElementById('vezes-comprado').value = b.interacao?.vezesComprado ?? '';
   document.getElementById('ja-tomou').checked = Boolean(b.interacao?.jaTomou);
 
   fotoAtualBase64 = b.fotoRotuloUrl || '';
@@ -248,6 +257,56 @@ document.addEventListener('input', (e) => {
   }
 });
 
+function gerarHtmlCardBebida(b, { comAcoes = true, parcialInfo = '' } = {}) {
+  const foto = b.fotoRotuloUrl || FOTO_PADRAO;
+  const favIcon = b.interacao?.favorito ? '⭐ ' : '';
+  const abvTxt = b.fichaTecnica?.abv !== null && b.fichaTecnica?.abv !== undefined ? `${b.fichaTecnica.abv}% ABV` : '';
+  const dulcorVal = b.fichaTecnica?.dulcor || '';
+  const acucarTxt = b.fichaTecnica?.acucarMg !== null && b.fichaTecnica?.acucarMg !== undefined ? `${b.fichaTecnica.acucarMg} g/L açúcar` : '';
+  const precoTxt = b.precoPago !== null && b.precoPago !== undefined ? `$${Number(b.precoPago).toFixed(2)}` : '';
+  const estrelas = b.avaliacao?.estrelasPessoais;
+  const compras = b.interacao?.vezesComprado ?? 0;
+
+  const vereditoMap = {
+    sim: '👍 Compraria',
+    'mais-ou-menos': '🤔 Talvez',
+    nao: '👎 Não'
+  };
+  const vereditoTxt = vereditoMap[b.avaliacao?.veredito] || '';
+  const classeParcial = parcialInfo ? ' card-parcial' : '';
+
+  return `
+    <article class="bebida-card${classeParcial}" onclick="abrirDetalhesBebida('${b.id}')" style="cursor: pointer;">
+      <img src="${foto}" alt="${escapeHtml(b.nome)}" class="bebida-thumb">
+      <div class="bebida-info">
+        <h3>${favIcon}${escapeHtml(b.nome)}</h3>
+        <p class="bebida-meta">
+          ${escapeHtml(b.marca || 'Marca não inf.')} • ${escapeHtml((b.categoria || 'outro').toUpperCase())}
+          ${abvTxt ? ' • ' + abvTxt : ''}
+          ${precoTxt ? ' • ' + precoTxt : ''}
+        </p>
+        <div class="bebida-tags">
+          ${estrelas !== null && estrelas !== undefined ? `<span class="tag">★ ${estrelas}/5</span>` : ''}
+          ${dulcorVal ? `<span class="tag">${escapeHtml(dulcorVal)}</span>` : ''}
+          ${acucarTxt ? `<span class="tag">${acucarTxt}</span>` : ''}
+          ${vereditoTxt ? `<span class="tag">${vereditoTxt}</span>` : ''}
+          <span class="tag">🛒 ${compras}x</span>
+          ${parcialInfo ? `<span class="tag tag-alerta">ℹ️ ${escapeHtml(parcialInfo)}</span>` : ''}
+        </div>
+        ${
+          comAcoes
+            ? `<div style="display:flex; gap:8px; margin-top:10px;" onclick="event.stopPropagation();">
+                <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem;" onclick="incrementarCompra('${b.id}')">+1 Compra</button>
+                <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem;" onclick="abrirEdicaoBebida('${b.id}')">✏️ Editar</button>
+                <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem; color:#ff6b6b;" onclick="removerBebida('${b.id}')">🗑️</button>
+              </div>`
+            : ''
+        }
+      </div>
+    </article>
+  `;
+}
+
 function renderizarCards(lista, containerId, comAcoes = true) {
   const container = document.getElementById(containerId);
 
@@ -258,50 +317,7 @@ function renderizarCards(lista, containerId, comAcoes = true) {
   }
 
   container.innerHTML = lista
-    .map((b) => {
-      const foto = b.fotoRotuloUrl || FOTO_PADRAO;
-      const favIcon = b.interacao?.favorito ? '⭐ ' : '';
-      const abvTxt = b.fichaTecnica?.abv ? `${b.fichaTecnica.abv}% ABV` : '';
-      const precoTxt = b.precoPago ? `$${Number(b.precoPago).toFixed(2)}` : '';
-      const estrelas = b.avaliacao?.estrelasPessoais ?? 0;
-      const compras = b.interacao?.vezesComprado ?? 0;
-
-      const vereditoMap = {
-        sim: '👍 Compraria',
-        'mais-ou-menos': '🤔 Talvez',
-        nao: '👎 Não'
-      };
-      const vereditoTxt = vereditoMap[b.avaliacao?.veredito] || '';
-
-      return `
-        <article class="bebida-card" onclick="abrirDetalhesBebida('${b.id}')" style="cursor: pointer;">
-          <img src="${foto}" alt="${escapeHtml(b.nome)}" class="bebida-thumb">
-          <div class="bebida-info">
-            <h3>${favIcon}${escapeHtml(b.nome)}</h3>
-            <p class="bebida-meta">
-              ${escapeHtml(b.marca || 'Marca não inf.')} • ${escapeHtml(b.categoria.toUpperCase())}
-              ${abvTxt ? ' • ' + abvTxt : ''}
-              ${precoTxt ? ' • ' + precoTxt : ''}
-            </p>
-            <div class="bebida-tags">
-              <span class="tag">★ ${estrelas}/5</span>
-              <span class="tag">${escapeHtml(b.fichaTecnica?.dulcor || 'dry')}</span>
-              ${vereditoTxt ? `<span class="tag">${vereditoTxt}</span>` : ''}
-              <span class="tag">🛒 ${compras}x</span>
-            </div>
-            ${
-              comAcoes
-                ? `<div style="display:flex; gap:8px; margin-top:10px;" onclick="event.stopPropagation();">
-                    <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem;" onclick="incrementarCompra('${b.id}')">+1 Compra</button>
-                    <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem;" onclick="abrirEdicaoBebida('${b.id}')">✏️ Editar</button>
-                    <button type="button" class="btn-secundario" style="min-height:38px; padding:6px 10px; font-size:0.85rem; color:#ff6b6b;" onclick="removerBebida('${b.id}')">🗑️</button>
-                  </div>`
-                : ''
-            }
-          </div>
-        </article>
-      `;
-    })
+    .map((b) => gerarHtmlCardBebida(b, { comAcoes }))
     .join('');
 }
 
@@ -350,6 +366,7 @@ async function abrirDetalhesBebida(id) {
 
   const foto = b.fotoRotuloUrl || FOTO_PADRAO;
   const marcaNormalizada = (b.marca || '').toLowerCase().trim();
+  const dulcorAtual = b.fichaTecnica?.dulcor || '';
 
   // Busca outras bebidas da mesma marca no catálogo
   const mesmaMarca = marcaNormalizada
@@ -358,12 +375,12 @@ async function abrirDetalhesBebida(id) {
       )
     : [];
 
-  // Busca produtos similares (mesma categoria e mesmo dulçor, excluindo os já listados na mesma marca)
+  // Busca produtos similares (mesma categoria e mesmo dulçor quando informado)
   const similares = catalogoCache.filter(
     (item) =>
       item.id !== b.id &&
       item.categoria === b.categoria &&
-      item.fichaTecnica?.dulcor === b.fichaTecnica?.dulcor &&
+      (!dulcorAtual || item.fichaTecnica?.dulcor === dulcorAtual) &&
       !mesmaMarca.some((m) => m.id === item.id)
   );
 
@@ -374,12 +391,17 @@ async function abrirDetalhesBebida(id) {
         (item) => `
         <div class="relacionado-item" onclick="abrirDetalhesBebida('${item.id}')" style="cursor:pointer;">
           <span>${item.interacao?.favorito ? '⭐ ' : ''}${escapeHtml(item.nome)}</span>
-          <span style="color: var(--dourado-destaque);">★ ${item.avaliacao?.estrelasPessoais ?? 0}/5</span>
+          <span style="color: var(--dourado-destaque);">${item.avaliacao?.estrelasPessoais !== null && item.avaliacao?.estrelasPessoais !== undefined ? '★ ' + item.avaliacao.estrelasPessoais + '/5' : 'Sem nota'}</span>
         </div>
       `
       )
       .join('');
   };
+
+  const notaModalTxt =
+    b.avaliacao?.estrelasPessoais !== null && b.avaliacao?.estrelasPessoais !== undefined
+      ? `⭐ Nota: <strong>${b.avaliacao.estrelasPessoais}/5</strong> • `
+      : '';
 
   document.getElementById('detalhe-titulo').textContent = b.nome;
   document.getElementById('detalhe-corpo').innerHTML = `
@@ -388,20 +410,20 @@ async function abrirDetalhesBebida(id) {
       <div>
         <p style="color: var(--dourado-destaque); font-weight: 600;">${escapeHtml(b.marca || 'Marca não informada')}</p>
         <p style="font-size: 0.85rem; color: var(--texto-secundario); margin: 4px 0;">
-          ${escapeHtml(b.categoria.toUpperCase())} ${b.fichaTecnica?.variacaoSabor ? '• ' + escapeHtml(b.fichaTecnica.variacaoSabor) : ''}
+          ${escapeHtml((b.categoria || 'outro').toUpperCase())} ${b.fichaTecnica?.variacaoSabor ? '• ' + escapeHtml(b.fichaTecnica.variacaoSabor) : ''}
         </p>
         <p style="font-size: 0.9rem; margin-top: 6px;">
-          ⭐ Nota: <strong>${b.avaliacao?.estrelasPessoais ?? 0}/5</strong> • 🛒 <strong>${b.interacao?.vezesComprado ?? 0}x</strong>
+          ${notaModalTxt}🛒 <strong>${b.interacao?.vezesComprado ?? 0}x</strong>
         </p>
       </div>
     </div>
 
     <div class="detalhe-grid">
-      <div><span style="color:var(--texto-secundario);">ABV:</span> <strong>${b.fichaTecnica?.abv ? b.fichaTecnica.abv + '%' : '—'}</strong></div>
-      <div><span style="color:var(--texto-secundario);">Dulçor:</span> <strong>${escapeHtml(b.fichaTecnica?.dulcor || '—')}</strong></div>
-      <div><span style="color:var(--texto-secundario);">Açúcar:</span> <strong>${b.fichaTecnica?.acucarMg ? b.fichaTecnica.acucarMg + ' mg/g' : '—'}</strong></div>
+      <div><span style="color:var(--texto-secundario);">ABV:</span> <strong>${b.fichaTecnica?.abv !== null && b.fichaTecnica?.abv !== undefined ? b.fichaTecnica.abv + '%' : '—'}</strong></div>
+      <div><span style="color:var(--texto-secundario);">Dulçor:</span> <strong>${escapeHtml(dulcorAtual || '—')}</strong></div>
+      <div><span style="color:var(--texto-secundario);">Açúcar:</span> <strong>${b.fichaTecnica?.acucarMg !== null && b.fichaTecnica?.acucarMg !== undefined ? b.fichaTecnica.acucarMg + ' g/L' : '—'}</strong></div>
       <div><span style="color:var(--texto-secundario);">Tamanho:</span> <strong>${b.fichaTecnica?.tamanhoMl ? b.fichaTecnica.tamanhoMl + ' ml' : '—'}</strong></div>
-      <div><span style="color:var(--texto-secundario);">Preço Pago:</span> <strong>${b.precoPago ? '$' + Number(b.precoPago).toFixed(2) : '—'}</strong></div>
+      <div><span style="color:var(--texto-secundario);">Preço Pago:</span> <strong>${b.precoPago !== null && b.precoPago !== undefined ? '$' + Number(b.precoPago).toFixed(2) : '—'}</strong></div>
       <div><span style="color:var(--texto-secundario);">Status:</span> <strong>${b.interacao?.jaTomou ? 'Já experimentei' : 'Quero provar'}</strong></div>
     </div>
 
@@ -423,7 +445,7 @@ async function abrirDetalhesBebida(id) {
     </div>
 
     <div class="detalhe-bloco">
-      <h4>🍷 Produtos Similares (${escapeHtml(b.categoria)} • ${escapeHtml(b.fichaTecnica?.dulcor || 'dry')})</h4>
+      <h4>🍷 Produtos Similares (${escapeHtml(b.categoria || 'outro')}${dulcorAtual ? ' • ' + escapeHtml(dulcorAtual) : ''})</h4>
       ${renderListaRelacionada(similares, 'Nenhum produto similar encontrado no seu catálogo.')}
     </div>
 
@@ -434,51 +456,232 @@ async function abrirDetalhesBebida(id) {
 }
 
 // ==========================================================================
-// 7. BUSCA POR SUGESTÃO E MODO "SURPREENDA-ME"
+// 7. BUSCA POR SUGESTÃO (MATCH 100% VS PARCIAL) E MODO "SURPREENDA-ME"
 // ==========================================================================
-function filtrarCandidatas() {
+function lerNumeroFiltro(id) {
+  const val = document.getElementById(id).value.trim();
+  if (val === '') return null;
+  const num = parseFloat(val);
+  return Number.isNaN(num) ? null : num;
+}
+
+function avaliarCandidatasSugestao() {
+  const palavrasRaw = document.getElementById('filtro-palavras-chave').value.toLowerCase();
+  const termosBusca = palavrasRaw
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+
   const cat = document.getElementById('filtro-categoria').value;
   const dulcor = document.getElementById('filtro-dulcor').value;
-  const precoMax = parseFloat(document.getElementById('filtro-preco-max').value);
+  const abvMin = lerNumeroFiltro('filtro-abv-min');
+  const abvMax = lerNumeroFiltro('filtro-abv-max');
+  const acucarMin = lerNumeroFiltro('filtro-acucar-min');
+  const acucarMax = lerNumeroFiltro('filtro-acucar-max');
+  const precoMax = lerNumeroFiltro('filtro-preco-max');
   const jaTomou = document.getElementById('filtro-ja-tomou').value;
-  const bloqueados = (perfilCache.nuncaSugerir || []).map((t) => t.toLowerCase());
 
-  return catalogoCache.filter((b) => {
-    const textoCompleto = `${b.nome} ${b.marca} ${b.categoria} ${b.fichaTecnica?.variacaoSabor || ''}`.toLowerCase();
-    if (bloqueados.some((termo) => termo && textoCompleto.includes(termo))) {
-      return false;
+  const bloqueados = (perfilCache.nuncaSugerir || []).map((t) => t.toLowerCase().trim());
+
+  const perfeitas = [];
+  const parciais = [];
+
+  for (const b of catalogoCache) {
+    const textoBuscavel = [
+      b.nome,
+      b.marca,
+      b.categoria,
+      b.fichaTecnica?.variacaoSabor,
+      b.avaliacao?.reviewPessoal,
+      b.avaliacao?.anotacoesPrivadas
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+
+    // 1. Trava de segurança absoluta (Nunca Sugerir)
+    if (bloqueados.some((termo) => termo && textoBuscavel.includes(termo))) {
+      continue;
     }
 
-    if (cat !== 'todas' && b.categoria !== cat) return false;
-    if (dulcor !== 'todos' && b.fichaTecnica?.dulcor !== dulcor) return false;
-    if (!isNaN(precoMax) && b.precoPago && b.precoPago > precoMax) return false;
-    if (jaTomou === 'sim' && !b.interacao?.jaTomou) return false;
-    if (jaTomou === 'nao' && b.interacao?.jaTomou) return false;
+    // 2. Filtros categóricos e de histórico
+    if (cat !== 'todas' && b.categoria !== cat) continue;
+    if (jaTomou === 'sim' && !b.interacao?.jaTomou) continue;
+    if (jaTomou === 'nao' && b.interacao?.jaTomou) continue;
 
-    return true;
-  });
+    // 3. Palavras-chave (vírgula = OU; eliminatório se nenhuma palavra bater)
+    if (termosBusca.length > 0) {
+      const bateuPalavra = termosBusca.some((termo) => textoBuscavel.includes(termo));
+      if (!bateuPalavra) continue;
+    }
+
+    // 4. Avaliação dos campos opcionais (Dulçor, ABV, Açúcar, Preço)
+    const faltando = [];
+    let violouCriterio = false;
+    let atendeuAlgumFiltro =
+      cat !== 'todas' ||
+      jaTomou !== 'todos' ||
+      termosBusca.length > 0;
+
+    // Dulçor (se filtrado e não informado na bebida, entra como parcial)
+    if (dulcor !== 'todos') {
+      const dulcorBebida = b.fichaTecnica?.dulcor || '';
+      if (!dulcorBebida) {
+        faltando.push('Dulçor não inf.');
+      } else if (dulcorBebida !== dulcor) {
+        violouCriterio = true;
+      } else {
+        atendeuAlgumFiltro = true;
+      }
+    }
+
+    // ABV Mínimo e Máximo
+    if (!violouCriterio && (abvMin !== null || abvMax !== null)) {
+      const abvVal = b.fichaTecnica?.abv;
+      if (abvVal === null || abvVal === undefined) {
+        faltando.push('ABV não inf.');
+      } else {
+        if ((abvMin !== null && abvVal < abvMin) || (abvMax !== null && abvVal > abvMax)) {
+          violouCriterio = true;
+        } else {
+          atendeuAlgumFiltro = true;
+        }
+      }
+    }
+
+    // Açúcar Mínimo e Máximo
+    if (!violouCriterio && (acucarMin !== null || acucarMax !== null)) {
+      const acucarVal = b.fichaTecnica?.acucarMg;
+      if (acucarVal === null || acucarVal === undefined) {
+        faltando.push('Açúcar não inf.');
+      } else {
+        if ((acucarMin !== null && acucarVal < acucarMin) || (acucarMax !== null && acucarVal > acucarMax)) {
+          violouCriterio = true;
+        } else {
+          atendeuAlgumFiltro = true;
+        }
+      }
+    }
+
+    // Preço Máximo
+    if (!violouCriterio && precoMax !== null) {
+      const precoVal = b.precoPago;
+      if (precoVal === null || precoVal === undefined) {
+        faltando.push('Preço não inf.');
+      } else {
+        if (precoVal > precoMax) {
+          violouCriterio = true;
+        } else {
+          atendeuAlgumFiltro = true;
+        }
+      }
+    }
+
+    if (violouCriterio) continue;
+
+    if (faltando.length === 0) {
+      perfeitas.push(b);
+    } else if (atendeuAlgumFiltro) {
+      parciais.push({ bebida: b, motivo: faltando.join(' • ') });
+    }
+  }
+
+  const ordenarPorNota = (a, b) =>
+    (b.avaliacao?.estrelasPessoais || 0) - (a.avaliacao?.estrelasPessoais || 0);
+
+  perfeitas.sort(ordenarPorNota);
+  parciais.sort((a, b) => ordenarPorNota(a.bebida, b.bebida));
+
+  return { perfeitas, parciais };
+}
+
+function renderizarResultadosSugestao(perfeitas, parciais) {
+  const container = document.getElementById('resultado-sugestoes');
+
+  if (!perfeitas.length && !parciais.length) {
+    container.innerHTML =
+      '<div class="cards-grid"><p class="estado-vazio">Nenhuma bebida encontrada com esses critérios (respeitando sua lista "Nunca Sugerir").</p></div>';
+    return;
+  }
+
+  let html = '';
+
+  if (perfeitas.length > 0) {
+    html += `
+      <div class="sugestoes-secao">
+        <h3 class="sugestoes-secao-titulo">
+          <span>🎯 Match Perfeito (100% atendido)</span>
+          <span>${perfeitas.length}</span>
+        </h3>
+        <p class="sugestoes-secao-subtitulo">Bebidas com todos os critérios preenchidos e dentro dos seus filtros.</p>
+        <div class="cards-grid">
+          ${perfeitas.map((b) => gerarHtmlCardBebida(b, { comAcoes: false })).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  if (parciais.length > 0) {
+    html += `
+      <div class="sugestoes-secao">
+        <h3 class="sugestoes-secao-titulo parcial">
+          <span>💡 Sugestões Parciais (Dados incompletos)</span>
+          <span>${parciais.length}</span>
+        </h3>
+        <p class="sugestoes-secao-subtitulo">Atendem aos filtros informados, mas possuem campos sem valor cadastrado.</p>
+        <div class="cards-grid">
+          ${parciais
+            .map((item) =>
+              gerarHtmlCardBebida(item.bebida, { comAcoes: false, parcialInfo: item.motivo })
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  container.innerHTML = html;
 }
 
 function configurarEventosSugestao() {
   document.getElementById('btn-filtrar').addEventListener('click', () => {
-    const resultados = filtrarCandidatas().sort(
-      (a, b) => (b.avaliacao?.estrelasPessoais || 0) - (a.avaliacao?.estrelasPessoais || 0)
-    );
-    renderizarCards(resultados, 'resultado-sugestoes', false);
+    const { perfeitas, parciais } = avaliarCandidatasSugestao();
+    renderizarResultadosSugestao(perfeitas, parciais);
   });
 
   document.getElementById('btn-surpreenda').addEventListener('click', () => {
-    const candidatas = filtrarCandidatas().filter(
-      (b) => b.avaliacao?.veredito !== 'nao'
-    );
+    const { perfeitas, parciais } = avaliarCandidatasSugestao();
 
-    if (!candidatas.length) {
-      renderizarCards([], 'resultado-sugestoes', false);
+    const perfeitasAprovadas = perfeitas.filter((b) => b.avaliacao?.veredito !== 'nao');
+    if (perfeitasAprovadas.length > 0) {
+      const sorteada =
+        perfeitasAprovadas[Math.floor(Math.random() * perfeitasAprovadas.length)];
+      renderizarResultadosSugestao([sorteada], []);
       return;
     }
 
-    const sorteada = candidatas[Math.floor(Math.random() * candidatas.length)];
-    renderizarCards([sorteada], 'resultado-sugestoes', false);
+    const parciaisAprovadas = parciais.filter((item) => item.bebida.avaliacao?.veredito !== 'nao');
+    if (parciaisAprovadas.length > 0) {
+      const sorteada =
+        parciaisAprovadas[Math.floor(Math.random() * parciaisAprovadas.length)];
+      renderizarResultadosSugestao([], [sorteada]);
+      return;
+    }
+
+    renderizarResultadosSugestao([], []);
+  });
+
+  document.getElementById('btn-limpar-filtros').addEventListener('click', () => {
+    document.getElementById('filtro-palavras-chave').value = '';
+    document.getElementById('filtro-categoria').value = 'todas';
+    document.getElementById('filtro-dulcor').value = 'todos';
+    document.getElementById('filtro-abv-min').value = '';
+    document.getElementById('filtro-abv-max').value = '';
+    document.getElementById('filtro-acucar-min').value = '';
+    document.getElementById('filtro-acucar-max').value = '';
+    document.getElementById('filtro-preco-max').value = '';
+    document.getElementById('filtro-ja-tomou').value = 'todos';
+    document.getElementById('resultado-sugestoes').innerHTML = '';
   });
 
   document.getElementById('btn-ia-match').addEventListener('click', () => {
@@ -487,7 +690,7 @@ function configurarEventosSugestao() {
 }
 
 // ==========================================================================
-// 8. PERFIL, PREFERÊNCIAS E DADOS DE DEMONSTRAÇÃO
+// 8. PERFIL, BACKUP JSON (EXPORTAR / MESCLAR) E DADOS DE DEMONSTRAÇÃO
 // ==========================================================================
 function configurarEventosPerfil() {
   document.getElementById('btn-salvar-perfil').addEventListener('click', async () => {
@@ -499,6 +702,59 @@ function configurarEventosPerfil() {
 
     perfilCache = await SommeliStorage.salvarPerfil({ nuncaSugerir: lista });
     alert('✅ Preferências salvas no dispositivo!');
+  });
+
+  // Exportar Backup JSON
+  document.getElementById('btn-exportar-backup').addEventListener('click', async () => {
+    try {
+      const payload = await SommeliStorage.exportarBackupJson();
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+
+      const dataHoje = new Date().toISOString().slice(0, 10);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `sommeli-eh-backup-${dataHoje}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('Erro ao exportar backup JSON.');
+      console.error(err);
+    }
+  });
+
+  // Importar Backup JSON (Modo Mesclar)
+  const inputBackup = document.getElementById('input-importar-backup');
+  document.getElementById('btn-importar-backup').addEventListener('click', () => {
+    inputBackup.value = '';
+    inputBackup.click();
+  });
+
+  inputBackup.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (evento) => {
+      try {
+        const dados = JSON.parse(evento.target.result);
+        const resultado = await SommeliStorage.importarBackupJsonMesclar(dados);
+
+        perfilCache = resultado.perfil;
+        document.getElementById('nunca-sugerir').value = (perfilCache.nuncaSugerir || []).join(', ');
+        await atualizarCatalogo();
+
+        alert(`✅ Backup importado com sucesso! ${resultado.bebidasImportadas} bebida(s) mesclada(s) ao catálogo.`);
+      } catch (err) {
+        alert('❌ Não foi possível importar o arquivo: ' + (err.message || 'JSON inválido.'));
+        console.error(err);
+      }
+    };
+    reader.onerror = () => alert('❌ Erro ao ler o arquivo selecionado.');
+    reader.readAsText(file);
   });
 
   document.getElementById('btn-popular-demo').addEventListener('click', async () => {
