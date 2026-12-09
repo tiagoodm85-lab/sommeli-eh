@@ -70,6 +70,7 @@
           <div class="campo-grupo">
             <label for="categoria">Categoria *</label>
             <select id="categoria" required>
+              <option value="" selected disabled>Selecione...</option>
               <option value="vinho">Vinho</option>
               <option value="cerveja">Cerveja</option>
               <option value="destilado">Destilado</option>
@@ -89,6 +90,7 @@
           <div class="campo-grupo">
             <label for="dulcor">Nível de Dulçor</label>
             <select id="dulcor">
+              <option value="" selected>Não informado</option>
               <option value="dry">Dry (Seco)</option>
               <option value="semi-dry">Semi-dry (Meio-seco)</option>
               <option value="sweet">Sweet (Suave/Doce)</option>
@@ -98,7 +100,7 @@
 
         <div class="campo-duplo">
           <div class="campo-grupo">
-            <label for="acucar">Açúcar (mg ou g/L)</label>
+            <label for="acucar">Açúcar (g/L)</label>
             <input type="number" id="acucar" step="0.1" min="0" placeholder="Ex: 3.2">
           </div>
           <div class="campo-grupo">
@@ -122,6 +124,7 @@
         <div class="campo-grupo">
           <label for="veredito">Você compraria de novo?</label>
           <select id="veredito">
+            <option value="" selected>Não informado</option>
             <option value="sim">👍 Sim (Aprovado)</option>
             <option value="mais-ou-menos">🤔 Mais ou menos</option>
             <option value="nao">👎 Não</option>
@@ -131,17 +134,17 @@
         <div class="campo-duplo">
           <div class="campo-grupo">
             <label for="estrelas">Sua Nota (0 a 5)</label>
-            <input type="number" id="estrelas" step="0.5" min="0" max="5" value="4">
+            <input type="number" id="estrelas" step="0.5" min="0" max="5" placeholder="Ex: 4.5">
           </div>
           <div class="campo-grupo">
             <label for="vezes-comprado">Vezes Comprado</label>
-            <input type="number" id="vezes-comprado" min="0" value="1">
+            <input type="number" id="vezes-comprado" min="0" placeholder="Ex: 1">
           </div>
         </div>
 
         <div class="campo-checkboxes">
           <label><input type="checkbox" id="favorito"> ⭐ Marcar como Favorito</label>
-          <label><input type="checkbox" id="ja-tomou" checked> ✅ Já experimentei</label>
+          <label><input type="checkbox" id="ja-tomou"> ✅ Já experimentei</label>
         </div>
 
         <div class="campo-grupo">
@@ -149,7 +152,7 @@
           <textarea id="review" rows="3" placeholder="O que achou do aroma, sabor, harmonização..."></textarea>
         </div>
 
-        <!-- NOVO: Anotações Privadas -->
+        <!-- Anotações Privadas -->
         <div class="campo-grupo">
           <label for="anotacoes-privadas">Anotações Privadas (Só você vê)</label>
           <textarea id="anotacoes-privadas" rows="2" placeholder="Ex: Comprei na LCBO em promoção, ótimo para presentear..."></textarea>
@@ -162,11 +165,16 @@
       </form>
     </section>
 
-    <!-- TELA 3: BUSCA POR SUGESTÃO -->
+    <!-- TELA 3: BUSCA POR SUGESTÃO (FASE 3 - FILTROS ANALÍTICOS COMPLETOS) -->
     <section id="tela-sugestao" class="tela oculta">
       <h2>O que beber hoje?</h2>
 
       <div class="filtros-box">
+        <div class="campo-grupo">
+          <label for="filtro-palavras-chave">Palavras-chave (separe por vírgula)</label>
+          <input type="search" id="filtro-palavras-chave" placeholder="Ex: carnes, sobremesa, LCBO, inverno">
+        </div>
+
         <div class="campo-duplo">
           <div class="campo-grupo">
             <label for="filtro-categoria">Categoria</label>
@@ -177,23 +185,46 @@
               <option value="destilado">Destilado</option>
               <option value="espumante">Espumante</option>
               <option value="licor">Licor</option>
+              <option value="outro">Outro</option>
             </select>
           </div>
           <div class="campo-grupo">
             <label for="filtro-dulcor">Dulçor</label>
             <select id="filtro-dulcor">
               <option value="todos">Qualquer</option>
-              <option value="dry">Dry</option>
-              <option value="semi-dry">Semi-dry</option>
-              <option value="sweet">Sweet</option>
+              <option value="dry">Dry (Seco)</option>
+              <option value="semi-dry">Semi-dry (Meio-seco)</option>
+              <option value="sweet">Sweet (Suave/Doce)</option>
             </select>
           </div>
         </div>
 
         <div class="campo-duplo">
           <div class="campo-grupo">
+            <label for="filtro-abv-min">ABV Mínimo (%)</label>
+            <input type="number" id="filtro-abv-min" step="0.1" min="0" max="100" placeholder="Ex: 4.0">
+          </div>
+          <div class="campo-grupo">
+            <label for="filtro-abv-max">ABV Máximo (%)</label>
+            <input type="number" id="filtro-abv-max" step="0.1" min="0" max="100" placeholder="Ex: 14.5">
+          </div>
+        </div>
+
+        <div class="campo-duplo">
+          <div class="campo-grupo">
+            <label for="filtro-acucar-min">Açúcar Mín. (g/L)</label>
+            <input type="number" id="filtro-acucar-min" step="0.1" min="0" placeholder="Ex: 10">
+          </div>
+          <div class="campo-grupo">
+            <label for="filtro-acucar-max">Açúcar Máx. (g/L)</label>
+            <input type="number" id="filtro-acucar-max" step="0.1" min="0" placeholder="Ex: 25">
+          </div>
+        </div>
+
+        <div class="campo-duplo">
+          <div class="campo-grupo">
             <label for="filtro-preco-max">Preço Máximo ($)</label>
-            <input type="number" id="filtro-preco-max" step="1" placeholder="Ex: 30">
+            <input type="number" id="filtro-preco-max" step="0.01" min="0" placeholder="Ex: 30">
           </div>
           <div class="campo-grupo">
             <label for="filtro-ja-tomou">Histórico</label>
@@ -210,15 +241,19 @@
           <button type="button" id="btn-surpreenda" class="btn-destaque">🎲 Surpreenda-me</button>
         </div>
 
+        <button type="button" id="btn-limpar-filtros" class="btn-secundario" style="margin-top: 10px;">
+          🧹 Limpar Filtros
+        </button>
+
         <button type="button" id="btn-ia-match" class="btn-pro-locked">
           🧠 Consultar IA de Match de Paladar (Versão Pro)
         </button>
       </div>
 
-      <div id="resultado-sugestoes" class="cards-grid"></div>
+      <div id="resultado-sugestoes"></div>
     </section>
 
-    <!-- TELA 4: PERFIL E PREFERÊNCIAS -->
+    <!-- TELA 4: PERFIL, BACKUP E PREFERÊNCIAS -->
     <section id="tela-perfil" class="tela oculta">
       <h2>Preferências & Plano</h2>
       
@@ -229,7 +264,18 @@
 
       <button type="button" id="btn-salvar-perfil" class="btn-primario">Salvar Preferências</button>
 
-      <!-- NOVO: Botão para popular exemplos de teste -->
+      <!-- Backup & Portabilidade JSON (Fase 3) -->
+      <div class="card-upgrade" style="border-color: var(--borda-sutil);">
+        <h3 style="color: var(--texto-principal);">💾 Backup & Portabilidade (JSON)</h3>
+        <p>Exporte todo o seu catálogo (com fotos) e preferências para guardar com segurança ou transferir para outro aparelho. Ao importar, seus dados novos serão mesclados sem apagar os atuais.</p>
+        <div class="acoes-sugestao" style="margin-top: 0;">
+          <button type="button" id="btn-exportar-backup" class="btn-secundario">📤 Exportar JSON</button>
+          <button type="button" id="btn-importar-backup" class="btn-secundario">📥 Importar (Mesclar)</button>
+        </div>
+        <input type="file" id="input-importar-backup" accept=".json,application/json" class="oculta">
+      </div>
+
+      <!-- Botão para popular exemplos de teste -->
       <div class="card-upgrade" style="border-color: var(--borda-sutil);">
         <h3 style="color: var(--texto-principal);">🧪 Ambiente de Testes</h3>
         <p>Quer visualizar o catálogo funcionando agora? Adicione 4 bebidas de exemplo ao seu banco local com um toque.</p>
@@ -245,7 +291,7 @@
 
   </main>
 
-  <!-- NOVO: MODAL DE FICHA COMPLETA DA BEBIDA -->
+  <!-- MODAL DE FICHA COMPLETA DA BEBIDA -->
   <div id="modal-detalhes" class="modal-overlay oculta" role="dialog" aria-modal="true">
     <div class="modal-conteudo">
       <div class="modal-topo">
