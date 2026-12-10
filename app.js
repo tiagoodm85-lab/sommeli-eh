@@ -30,6 +30,8 @@ import {
   calcularResumoEstatistico
 } from "./palate-engine.js";
 
+import { extrairDadosBebida } from "./lcbo-parser.js";
+
 // Estado global da aplicação
 let catalogoAtual = [];
 let filtroChipAtivo = "todos";
@@ -242,6 +244,50 @@ function configurarFormulario() {
   const btnRemoverFoto = document.getElementById("btn-remover-foto");
   const btnLimpar = document.getElementById("btn-limpar-form");
   const btnCancelarEdicao = document.getElementById("btn-cancelar-edicao");
+
+  const btnExtrairAssistido = document.getElementById("btn-extrair-assistido");
+  const txtAssistido = document.getElementById("texto-assistido-lcbo");
+
+  btnExtrairAssistido?.addEventListener("click", () => {
+    const bruto = txtAssistido?.value || "";
+    if (!bruto.trim()) {
+      mostrarToast("Cole o texto da bebida antes de extrair.");
+      return;
+    }
+
+    const dados = extrairDadosBebida(bruto);
+    if (dados.detectados.length === 0) {
+      mostrarToast("Não foi possível identificar campos no texto colado.");
+      return;
+    }
+
+    if (dados.nome && !document.getElementById("nome").value.trim()) {
+      document.getElementById("nome").value = dados.nome;
+    }
+    if (dados.categoria) {
+      document.getElementById("categoria").value = dados.categoria;
+    }
+    if (dados.dulcor) {
+      document.getElementById("dulcor").value = dados.dulcor;
+    }
+    if (dados.acucarGPorL !== null) {
+      document.getElementById("acucarGPorL").value = dados.acucarGPorL;
+    }
+    if (dados.abv !== null) {
+      document.getElementById("abv").value = dados.abv;
+    }
+    if (dados.volumeMl !== null) {
+      document.getElementById("volumeMl").value = dados.volumeMl;
+    }
+    if (dados.preco !== null) {
+      document.getElementById("preco").value = dados.preco.toFixed(2);
+    }
+    if (dados.notasSensoriais && !document.getElementById("notasSensoriais").value.trim()) {
+      document.getElementById("notasSensoriais").value = dados.notasSensoriais;
+    }
+
+    mostrarToast(`Preenchido: ${dados.detectados.join(", ")}!`);
+  });
 
   inputFoto?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];

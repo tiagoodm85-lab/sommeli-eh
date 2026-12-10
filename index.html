@@ -57,6 +57,22 @@
           <button type="button" id="btn-limpar-form" class="btn-text-small">Limpar campos</button>
         </div>
 
+<!-- Preenchimento Assistido (Colar texto da LCBO / Rótulo) -->
+          <div class="assist-box">
+            <label for="texto-assistido-lcbo" class="assist-title">
+              ⚡ Preenchimento Assistido (Colar ficha da LCBO / loja)
+            </label>
+            <textarea
+              id="texto-assistido-lcbo"
+              class="input-field"
+              rows="2"
+              placeholder="Cole aqui o texto copiado do site/app da LCBO (nome, $, %, mL, g/L, notas)..."
+            ></textarea>
+            <button type="button" id="btn-extrair-assistido" class="btn-secondary">
+              ✨ Extrair Dados Automaticamente
+            </button>
+          </div>
+
         <form id="form-bebida" autocomplete="off">
           <input type="hidden" id="bebida-id" />
 

@@ -869,3 +869,21 @@ button:active, .file-btn-label:active {
   color: #b4aecf;
   border-color: rgba(132, 125, 163, 0.35);
 }
+
+/* Caixa Preenchimento Assistido LCBO */
+.assist-box {
+  background-color: rgba(157, 78, 221, 0.08);
+  border: 1px dashed rgba(157, 78, 221, 0.45);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assist-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #d8b4fe;
+}
