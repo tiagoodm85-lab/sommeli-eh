@@ -406,6 +406,8 @@ function resetarFormulario() {
   document.getElementById("btn-salvar-bebida").textContent = "Salvar Bebida";
   document.getElementById("btn-cancelar-edicao").classList.add("hidden");
   limparFotoFormulario();
+  const txtAssistido = document.getElementById("texto-assistido-lcbo");
+if (txtAssistido) txtAssistido.value = "";
 }
 
 function preencherFormularioParaEdicao(bebida) {
