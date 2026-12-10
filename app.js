@@ -453,3 +453,558 @@ function renderizarCatalogo() {
       catalogoAtual.length === 0
         ? "Seu catálogo está vazio. Toque em 'Cadastrar' para registrar sua primeira bebida!"
         : "Nenhuma bebida encontrada com este filtro.";
+    container.appendChild(empty);
+    return;
+  }
+
+  filtradas.forEach((bebida) => {
+    container.appendChild(criarCardBebida(bebida));
+  });
+}
+
+function criarCardBebida(bebida) {
+  const card = document.createElement("article");
+  card.className = "drink-card" + (bebida.nuncaSugerir ? " blocked-card" : "");
+
+  // Topo (Foto + Informações)
+  const top = document.createElement("div");
+  top.className = "drink-card-top";
+
+  if (bebida.foto) {
+    const img = document.createElement("img");
+    img.className = "drink-thumb";
+    img.src = bebida.foto;
+    img.alt = bebida.nome || "Rótulo";
+    top.appendChild(img);
+  } else {
+    const ph = document.createElement("div");
+    ph.className = "drink-thumb-placeholder";
+    ph.textContent = "🍷";
+    top.appendChild(ph);
+  }
+
+  const info = document.createElement("div");
+  info.className = "drink-info";
+
+  const titleRow = document.createElement("div");
+  titleRow.className = "drink-title-row";
+
+  const title = document.createElement("h3");
+  title.className = "drink-title";
+  title.textContent = `${bebida.favorito ? "⭐ " : ""}${bebida.nome}`;
+  titleRow.appendChild(title);
+  info.appendChild(titleRow);
+
+  if (bebida.marca) {
+    const brand = document.createElement("div");
+    brand.className = "drink-brand";
+    brand.textContent = bebida.marca;
+    info.appendChild(brand);
+  }
+
+  // Badges
+  const badges = document.createElement("div");
+  badges.className = "badges-wrap";
+
+  if (bebida.categoria) {
+    badges.appendChild(criarBadge(bebida.categoria));
+  }
+  if (bebida.avaliacao !== null && bebida.avaliacao !== undefined) {
+    badges.appendChild(criarBadge(`⭐ ${bebida.avaliacao}`, "badge-star"));
+  }
+  if (bebida.dulcor) {
+    badges.appendChild(criarBadge(bebida.dulcor));
+  }
+  if (bebida.abv !== null && bebida.abv !== undefined) {
+    badges.appendChild(criarBadge(`${bebida.abv}% ABV`));
+  }
+  if (bebida.acucarGPorL !== null && bebida.acucarGPorL !== undefined) {
+    badges.appendChild(criarBadge(`${bebida.acucarGPorL} g/L`));
+  }
+  if (bebida.preco !== null && bebida.preco !== undefined) {
+    badges.appendChild(criarBadge(`$${Number(bebida.preco).toFixed(2)}`));
+  }
+  if (bebida.vezesComprado > 0) {
+    badges.appendChild(criarBadge(`🛒 ${bebida.vezesComprado}x`));
+  }
+  if (bebida.nuncaSugerir) {
+    badges.appendChild(criarBadge("🚫 Nunca Sugerir", "badge-danger"));
+  }
+
+  info.appendChild(badges);
+  top.appendChild(info);
+  card.appendChild(top);
+
+  if (bebida.notasSensoriais) {
+    const notes = document.createElement("p");
+    notes.className = "drink-notes-preview";
+    notes.textContent = bebida.notasSensoriais;
+    card.appendChild(notes);
+  }
+
+  // Botões de ação rápida
+  const actions = document.createElement("div");
+  actions.className = "drink-card-actions";
+
+  const btnDetalhes = document.createElement("button");
+  btnDetalhes.type = "button";
+  btnDetalhes.className = "card-action-btn";
+  btnDetalhes.textContent = "📋 Detalhes";
+  btnDetalhes.addEventListener("click", () => abrirModalDetalhes(bebida));
+
+  const btnCompra = document.createElement("button");
+  btnCompra.type = "button";
+  btnCompra.className = "card-action-btn";
+  btnCompra.textContent = "🛒 +1 Compra";
+  btnCompra.addEventListener("click", async () => {
+    bebida.vezesComprado = (bebida.vezesComprado || 0) + 1;
+    await salvarBebida(bebida);
+    await recarregarCatalogo();
+    mostrarToast(`Compra registrada (${bebida.vezesComprado}x)!`);
+  });
+
+  const btnEditar = document.createElement("button");
+  btnEditar.type = "button";
+  btnEditar.className = "card-action-btn";
+  btnEditar.textContent = "✏️ Editar";
+  btnEditar.addEventListener("click", () => preencherFormularioParaEdicao(bebida));
+
+  actions.appendChild(btnDetalhes);
+  actions.appendChild(btnCompra);
+  actions.appendChild(btnEditar);
+  card.appendChild(actions);
+
+  return card;
+}
+
+function criarBadge(texto, classeExtra = "") {
+  const span = document.createElement("span");
+  span.className = `badge ${classeExtra}`.trim();
+  span.textContent = texto;
+  return span;
+}
+
+// ============================================================================
+// 6. MODAL DE FICHA TÉCNICA, VARIAÇÕES E SIMILARES
+// ============================================================================
+
+function configurarModal() {
+  const modal = document.getElementById("modal-detalhes");
+  const btnFechar = document.getElementById("btn-fechar-modal");
+
+  btnFechar?.addEventListener("click", () => modal?.classList.add("hidden"));
+  modal?.addEventListener("click", (e) => {
+    if (e.target === modal) modal.classList.add("hidden");
+  });
+}
+
+function abrirModalDetalhes(bebida) {
+  const modal = document.getElementById("modal-detalhes");
+  const body = document.getElementById("modal-body-detalhes");
+  if (!modal || !body) return;
+
+  body.innerHTML = "";
+
+  if (bebida.foto) {
+    const img = document.createElement("img");
+    img.className = "modal-hero-img";
+    img.src = bebida.foto;
+    img.alt = bebida.nome;
+    body.appendChild(img);
+  }
+
+  const h2 = document.createElement("h2");
+  h2.textContent = `${bebida.favorito ? "⭐ " : ""}${bebida.nome}`;
+  body.appendChild(h2);
+
+  if (bebida.marca) {
+    const pMarca = document.createElement("p");
+    pMarca.className = "helper-text";
+    pMarca.textContent = `Marca / Produtor: ${bebida.marca}`;
+    body.appendChild(pMarca);
+  }
+
+  // Metadados técnicos
+  const metaGrid = document.createElement("div");
+  metaGrid.className = "modal-meta-list";
+
+  const campos = [
+    ["Categoria", bebida.categoria || "—"],
+    ["Dulçor", bebida.dulcor || "—"],
+    ["Açúcar", bebida.acucarGPorL !== null ? `${bebida.acucarGPorL} g/L` : "—"],
+    ["Teor (ABV)", bebida.abv !== null ? `${bebida.abv}%` : "—"],
+    ["Volume", bebida.volumeMl ? `${bebida.volumeMl} ml` : "—"],
+    ["Preço (CAD)", bebida.preco !== null ? `$${Number(bebida.preco).toFixed(2)}` : "—"],
+    ["Avaliação", bebida.avaliacao !== null ? `⭐ ${bebida.avaliacao} / 5` : "Sem nota"],
+    ["Compras", `${bebida.vezesComprado || 0} vez(es)`]
+  ];
+
+  campos.forEach(([rotulo, valor]) => {
+    const div = document.createElement("div");
+    div.className = "modal-meta-item";
+    const strong = document.createElement("strong");
+    strong.textContent = `${rotulo}: `;
+    div.appendChild(strong);
+    div.appendChild(document.createTextNode(valor));
+    metaGrid.appendChild(div);
+  });
+  body.appendChild(metaGrid);
+
+  if (bebida.notasSensoriais) {
+    const notasBox = document.createElement("div");
+    notasBox.className = "modal-section-box";
+    const h4 = document.createElement("h4");
+    h4.textContent = "Notas Sensoriais";
+    const p = document.createElement("p");
+    p.textContent = bebida.notasSensoriais;
+    notasBox.appendChild(h4);
+    notasBox.appendChild(p);
+    body.appendChild(notasBox);
+  }
+
+  // Variações da mesma marca
+  if (bebida.marca) {
+    const mesmaMarca = catalogoAtual.filter(
+      (item) => item.id !== bebida.id && item.marca && item.marca.toLowerCase() === bebida.marca.toLowerCase()
+    );
+    if (mesmaMarca.length > 0) {
+      const boxMarca = document.createElement("div");
+      boxMarca.className = "modal-section-box";
+      const h4 = document.createElement("h4");
+      h4.textContent = `Outras da marca ${bebida.marca} (${mesmaMarca.length})`;
+      boxMarca.appendChild(h4);
+
+      mesmaMarca.forEach((rel) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "related-pill";
+        btn.textContent = `${rel.nome} ${rel.avaliacao ? `(⭐ ${rel.avaliacao})` : ""}`;
+        btn.addEventListener("click", () => abrirModalDetalhes(rel));
+        boxMarca.appendChild(btn);
+      });
+      body.appendChild(boxMarca);
+    }
+  }
+
+  // Produtos similares (mesma categoria e dulçor)
+  const similares = catalogoAtual
+    .filter(
+      (item) =>
+        item.id !== bebida.id &&
+        !item.nuncaSugerir &&
+        item.categoria === bebida.categoria &&
+        (!bebida.dulcor || item.dulcor === bebida.dulcor)
+    )
+    .slice(0, 4);
+
+  if (similares.length > 0) {
+    const boxSim = document.createElement("div");
+    boxSim.className = "modal-section-box";
+    const h4 = document.createElement("h4");
+    h4.textContent = "Similares no seu catálogo";
+    boxSim.appendChild(h4);
+
+    similares.forEach((sim) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "related-pill";
+      btn.textContent = `${sim.nome} ${sim.marca ? `- ${sim.marca}` : ""} ${sim.avaliacao ? `(⭐ ${sim.avaliacao})` : ""}`;
+      btn.addEventListener("click", () => abrirModalDetalhes(sim));
+      boxSim.appendChild(btn);
+    });
+    body.appendChild(boxSim);
+  }
+
+  // Botões Editar / Excluir no Modal
+  const modalActions = document.createElement("div");
+  modalActions.className = "modal-section-box cloud-actions-row";
+
+  const btnEditModal = document.createElement("button");
+  btnEditModal.type = "button";
+  btnEditModal.className = "btn-secondary";
+  btnEditModal.textContent = "✏️ Editar";
+  btnEditModal.addEventListener("click", () => {
+    modal.classList.add("hidden");
+    preencherFormularioParaEdicao(bebida);
+  });
+
+  const btnDelModal = document.createElement("button");
+  btnDelModal.type = "button";
+  btnDelModal.className = "btn-danger-outline";
+  btnDelModal.textContent = "🗑️ Excluir";
+  btnDelModal.addEventListener("click", async () => {
+    if (confirm(`Excluir "${bebida.nome}" do catálogo?`)) {
+      await excluirBebida(bebida.id);
+      modal.classList.add("hidden");
+      await recarregarCatalogo();
+      mostrarToast("Bebida excluída.");
+    }
+  });
+
+  modalActions.appendChild(btnEditModal);
+  modalActions.appendChild(btnDelModal);
+  body.appendChild(modalActions);
+
+  modal.classList.remove("hidden");
+}
+
+// ============================================================================
+// 7. MOTOR ANALÍTICO DE SUGESTÕES (MATCH PERFEITO vs PARCIAL + SURPREENDA-ME)
+// ============================================================================
+
+function configurarSugestoes() {
+  document.getElementById("btn-buscar-sugestoes")?.addEventListener("click", () => {
+    executarFiltroSugestoes(false);
+  });
+
+  document.getElementById("btn-surpreenda-me")?.addEventListener("click", () => {
+    executarFiltroSugestoes(true);
+  });
+
+  document.getElementById("btn-limpar-filtros-sugestao")?.addEventListener("click", () => {
+    document.getElementById("filtro-palavras").value = "";
+    document.getElementById("filtro-categoria").value = "";
+    document.getElementById("filtro-dulcor").value = "";
+    document.getElementById("filtro-abv-min").value = "";
+    document.getElementById("filtro-abv-max").value = "";
+    document.getElementById("filtro-acucar-min").value = "";
+    document.getElementById("filtro-acucar-max").value = "";
+    document.getElementById("filtro-preco-max").value = "";
+    document.getElementById("filtro-historico").value = "todos";
+    document.getElementById("resultados-sugestoes-wrapper").innerHTML = "";
+  });
+}
+
+function executarFiltroSugestoes(modoSurpresa = false) {
+  const wrapper = document.getElementById("resultados-sugestoes-wrapper");
+  if (!wrapper) return;
+
+  // Trava de segurança absoluta: Nunca Sugerir
+  const candidatas = catalogoAtual.filter((b) => !b.nuncaSugerir);
+
+  if (candidatas.length === 0) {
+    wrapper.innerHTML = "";
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "Nenhuma bebida elegível disponível para sugestão.";
+    wrapper.appendChild(empty);
+    return;
+  }
+
+  const palavrasRaw = document.getElementById("filtro-palavras").value.trim().toLowerCase();
+  const palavras = palavrasRaw
+    ? palavrasRaw.split(",").map((p) => p.trim()).filter(Boolean)
+    : [];
+
+  const categoria = document.getElementById("filtro-categoria").value;
+  const dulcor = document.getElementById("filtro-dulcor").value;
+  const abvMin = parseFloat(document.getElementById("filtro-abv-min").value);
+  const abvMax = parseFloat(document.getElementById("filtro-abv-max").value);
+  const acucarMin = parseFloat(document.getElementById("filtro-acucar-min").value);
+  const acucarMax = parseFloat(document.getElementById("filtro-acucar-max").value);
+  const precoMax = parseFloat(document.getElementById("filtro-preco-max").value);
+  const historico = document.getElementById("filtro-historico").value;
+
+  const perfeitas = [];
+  const parciais = [];
+
+  candidatas.forEach((b) => {
+    let conflitoHard = false;
+    let dadoIncompleto = false;
+
+    if (categoria && b.categoria !== categoria) conflitoHard = true;
+    if (dulcor) {
+      if (!b.dulcor) dadoIncompleto = true;
+      else if (b.dulcor !== dulcor) conflitoHard = true;
+    }
+
+    if (!isNaN(abvMin)) {
+      if (b.abv === null || b.abv === undefined) dadoIncompleto = true;
+      else if (b.abv < abvMin) conflitoHard = true;
+    }
+    if (!isNaN(abvMax)) {
+      if (b.abv === null || b.abv === undefined) dadoIncompleto = true;
+      else if (b.abv > abvMax) conflitoHard = true;
+    }
+
+    if (!isNaN(acucarMin)) {
+      if (b.acucarGPorL === null || b.acucarGPorL === undefined) dadoIncompleto = true;
+      else if (b.acucarGPorL < acucarMin) conflitoHard = true;
+    }
+    if (!isNaN(acucarMax)) {
+      if (b.acucarGPorL === null || b.acucarGPorL === undefined) dadoIncompleto = true;
+      else if (b.acucarGPorL > acucarMax) conflitoHard = true;
+    }
+
+    if (!isNaN(precoMax)) {
+      if (b.preco === null || b.preco === undefined) dadoIncompleto = true;
+      else if (b.preco > precoMax) conflitoHard = true;
+    }
+
+    if (historico === "favoritos" && !b.favorito) conflitoHard = true;
+    if (historico === "bem-avaliados" && (b.avaliacao === null || b.avaliacao < 4)) conflitoHard = true;
+    if (historico === "recomprados" && (!b.vezesComprado || b.vezesComprado < 2)) conflitoHard = true;
+
+    if (palavras.length > 0) {
+      const texto = [b.nome, b.marca, b.categoria, b.dulcor, b.notasSensoriais]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      const bateu = palavras.some((p) => texto.includes(p));
+      if (!bateu) conflitoHard = true;
+    }
+
+    if (!conflitoHard) {
+      if (dadoIncompleto) parciais.push(b);
+      else perfeitas.push(b);
+    }
+  });
+
+  // Ordena por avaliação e favoritos
+  const ordenarPorAfinidade = (a, b) => {
+    const scoreA = (a.favorito ? 2 : 0) + (a.avaliacao || 2.5) + (a.vezesComprado || 0) * 0.2;
+    const scoreB = (b.favorito ? 2 : 0) + (b.avaliacao || 2.5) + (b.vezesComprado || 0) * 0.2;
+    return scoreB - scoreA;
+  };
+
+  perfeitas.sort(ordenarPorAfinidade);
+  parciais.sort(ordenarPorAfinidade);
+
+  wrapper.innerHTML = "";
+
+  if (modoSurpresa) {
+    const pool = perfeitas.length > 0 ? perfeitas : parciais;
+    if (pool.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = "Nenhuma bebida corresponde aos critérios para sortear.";
+      wrapper.appendChild(empty);
+      return;
+    }
+    const escolhida = pool[Math.floor(Math.random() * pool.length)];
+    const h3 = document.createElement("h3");
+    h3.className = "suggestions-group-title";
+    h3.textContent = "🎲 Escolha Surpresa do Sommeli-eh";
+    wrapper.appendChild(h3);
+    wrapper.appendChild(criarCardBebida(escolhida));
+    return;
+  }
+
+  if (perfeitas.length === 0 && parciais.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "Nenhuma bebida encontrada com esses filtros.";
+    wrapper.appendChild(empty);
+    return;
+  }
+
+  if (perfeitas.length > 0) {
+    const h3Perf = document.createElement("h3");
+    h3Perf.className = "suggestions-group-title";
+    h3Perf.textContent = `✨ Match Perfeito (${perfeitas.length})`;
+    wrapper.appendChild(h3Perf);
+    perfeitas.forEach((b) => wrapper.appendChild(criarCardBebida(b)));
+  }
+
+  if (parciais.length > 0) {
+    const h3Parc = document.createElement("h3");
+    h3Parc.className = "suggestions-group-title";
+    h3Parc.textContent = `🔎 Sugestões Parciais — Dados incompletos (${parciais.length})`;
+    wrapper.appendChild(h3Parc);
+    parciais.forEach((b) => wrapper.appendChild(criarCardBebida(b)));
+  }
+}
+
+// ============================================================================
+// 8. PERFIL, ESTATÍSTICAS E BACKUP JSON (EXPORTAR & MESCLAR)
+// ============================================================================
+
+function configurarPerfilBackup() {
+  const btnExportar = document.getElementById("btn-exportar-backup");
+  const inputImportar = document.getElementById("input-importar-backup");
+
+  btnExportar?.addEventListener("click", async () => {
+    try {
+      const total = await exportarBackupJson();
+      mostrarToast(`Backup exportado com ${total} bebida(s)!`);
+    } catch (err) {
+      console.error("Erro ao exportar backup:", err);
+      mostrarToast("Erro ao exportar backup.");
+    }
+  });
+
+  inputImportar?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const res = await importarBackupJsonMesclar(file);
+      await recarregarCatalogo();
+      mostrarToast(`Importação concluída: +${res.adicionados} novas, ${res.atualizados} atualizadas.`);
+    } catch (err) {
+      console.error("Erro ao importar JSON:", err);
+      mostrarToast("Arquivo JSON inválido ou corrompido.");
+    } finally {
+      inputImportar.value = "";
+    }
+  });
+}
+
+function atualizarEstatisticasPerfil() {
+  const grid = document.getElementById("perfil-estatisticas");
+  if (!grid) return;
+
+  const total = catalogoAtual.length;
+  const favoritos = catalogoAtual.filter((b) => b.favorito).length;
+  const bloqueados = catalogoAtual.filter((b) => b.nuncaSugerir).length;
+  const avaliadas = catalogoAtual.filter((b) => b.avaliacao !== null && b.avaliacao !== undefined);
+  const mediaNota =
+    avaliadas.length > 0
+      ? (avaliadas.reduce((acc, b) => acc + Number(b.avaliacao), 0) / avaliadas.length).toFixed(1)
+      : "—";
+
+  grid.innerHTML = "";
+
+  const stats = [
+    [String(total), "Bebidas no Catálogo"],
+    [String(favoritos), "Favoritas ⭐"],
+    [String(mediaNota), "Média de Notas"],
+    [String(bloqueados), "Nunca Sugerir 🚫"]
+  ];
+
+  stats.forEach(([valor, rotulo]) => {
+    const box = document.createElement("div");
+    box.className = "stat-box";
+
+    const spanVal = document.createElement("span");
+    spanVal.className = "stat-value";
+    spanVal.textContent = valor;
+
+    const spanLab = document.createElement("span");
+    spanLab.className = "stat-label";
+    spanLab.textContent = rotulo;
+
+    box.appendChild(spanVal);
+    box.appendChild(spanLab);
+    grid.appendChild(box);
+  });
+}
+
+// ============================================================================
+// 9. UTILITÁRIO DE NOTIFICAÇÃO (TOAST)
+// ============================================================================
+
+let toastTimer = null;
+
+function mostrarToast(mensagem) {
+  const toast = document.getElementById("toast-notificacao");
+  if (!toast) return;
+
+  toast.textContent = mensagem;
+  toast.classList.remove("hidden");
+
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.classList.add("hidden");
+  }, 3200);
+}
