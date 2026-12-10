@@ -73,7 +73,7 @@ function notificarSync(estado, mensagem = "") {
 }
 
 /**
- * Sanitiza o objeto da bebida antes de enviar ao Firestore (remove undefined)
+ * Sanitiza e normaliza o objeto da bebida antes de enviar ao Firestore (remove undefined e padroniza tipos)
  */
 function prepararParaFirestore(bebida) {
   const limpo = {};
@@ -82,6 +82,15 @@ function prepararParaFirestore(bebida) {
       limpo[chave] = bebida[chave];
     }
   });
+  if (limpo.id !== undefined) {
+    limpo.id = String(limpo.id);
+  }
+  if (!limpo.dataCadastro) {
+    limpo.dataCadastro = new Date().toISOString();
+  }
+  if (!limpo.atualizadoEm) {
+    limpo.atualizadoEm = limpo.dataCadastro;
+  }
   limpo.updatedAtCloud = serverTimestamp();
   return limpo;
 }

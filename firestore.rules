@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Bloqueio padrão global (Zero-Trust): nega tudo que não for explicitamente liberado
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper: verifica autenticação e propriedade do tenant
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Helper: valida o schema e tamanho do documento de bebida enviado pelo storage.js
+    function isValidBebida(data) {
+      return data.keys().hasAll(['id', 'nome', 'categoria', 'dataCadastro', 'atualizadoEm'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 100
+        && data.nome is string && data.nome.size() > 0 && data.nome.size() <= 150
+        && data.categoria is string && data.categoria.size() > 0 && data.categoria.size() <= 60
+        && data.dataCadastro is string && data.dataCadastro.size() <= 40
+        && data.atualizadoEm is string && data.atualizadoEm.size() <= 40
+        // Limite de 500 KB (~512.000 chars) para imagem Base64 (se presente)
+        && (!('foto' in data) || data.foto == null || (data.foto is string && data.foto.size() <= 512000))
+        && (!('fotoBase64' in data) || data.fotoBase64 == null || (data.fotoBase64 is string && data.fotoBase64.size() <= 512000))
+        // Limite de tamanho para notas sensoriais (se presente)
+        && (!('notasSensoriais' in data) || data.notasSensoriais == null || (data.notasSensoriais is string && data.notasSensoriais.size() <= 2000))
+        // Proteção contra abuso de número de campos no documento
+        && data.keys().size() <= 25;
+    }
+
+    // Coleção privada do usuário: users/{userId}/bebidas/{bebidaId}
+    match /users/{userId}/bebidas/{bebidaId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidBebida(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+  }
+}
