@@ -472,14 +472,6 @@ function criarCardBebida(bebida) {
   const card = document.createElement("article");
   card.className = "drink-card" + (bebida.nuncaSugerir ? " blocked-card" : "");
 
-const perfilAtual = construirPerfilPaladar(catalogoAtual);
-  const match = calcularPalateMatch(bebida, catalogoAtual, perfilAtual);
-  if (!bebida.nuncaSugerir) {
-    badges.appendChild(
-      criarBadge(`🎯 ${match.score}% Match`, `badge-match-${match.nivel}`)
-    );
-  }
-
   // Topo (Foto + Informações)
   const top = document.createElement("div");
   top.className = "drink-card-top";
@@ -522,6 +514,13 @@ const perfilAtual = construirPerfilPaladar(catalogoAtual);
 
   if (bebida.categoria) {
     badges.appendChild(criarBadge(bebida.categoria));
+  }
+  const perfilAtual = construirPerfilPaladar(catalogoAtual);
+  const match = calcularPalateMatch(bebida, catalogoAtual, perfilAtual);
+  if (!bebida.nuncaSugerir) {
+    badges.appendChild(
+      criarBadge(`🎯 ${match.score}% Match`, `badge-match-${match.nivel}`)
+    );
   }
   if (bebida.avaliacao !== null && bebida.avaliacao !== undefined) {
     badges.appendChild(criarBadge(`⭐ ${bebida.avaliacao}`, "badge-star"));
@@ -1012,7 +1011,7 @@ function atualizarEstatisticasPerfil() {
     box.appendChild(spanLab);
     grid.appendChild(box);
   });
-}
+
 }
 
 // ============================================================================
