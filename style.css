@@ -848,3 +848,24 @@ button:active, .file-btn-label:active {
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-lg);
 }
+
+/* Badges AI Palate Match */
+.badge-match-alto {
+  background-color: rgba(46, 204, 113, 0.16);
+  color: #2ecc71;
+  border-color: rgba(46, 204, 113, 0.45);
+  font-weight: 700;
+}
+
+.badge-match-medio {
+  background-color: rgba(157, 78, 221, 0.18);
+  color: #d8b4fe;
+  border-color: rgba(157, 78, 221, 0.45);
+  font-weight: 600;
+}
+
+.badge-match-baixo {
+  background-color: rgba(132, 125, 163, 0.14);
+  color: #b4aecf;
+  border-color: rgba(132, 125, 163, 0.35);
+}

@@ -24,6 +24,12 @@ import {
   importarBackupJsonMesclar
 } from "./storage.js";
 
+import {
+  construirPerfilPaladar,
+  calcularPalateMatch,
+  calcularResumoEstatistico
+} from "./palate-engine.js";
+
 // Estado global da aplicação
 let catalogoAtual = [];
 let filtroChipAtivo = "todos";
@@ -466,6 +472,14 @@ function criarCardBebida(bebida) {
   const card = document.createElement("article");
   card.className = "drink-card" + (bebida.nuncaSugerir ? " blocked-card" : "");
 
+const perfilAtual = construirPerfilPaladar(catalogoAtual);
+  const match = calcularPalateMatch(bebida, catalogoAtual, perfilAtual);
+  if (!bebida.nuncaSugerir) {
+    badges.appendChild(
+      criarBadge(`🎯 ${match.score}% Match`, `badge-match-${match.nivel}`)
+    );
+  }
+
   // Topo (Foto + Informações)
   const top = document.createElement("div");
   top.className = "drink-card-top";
@@ -649,6 +663,22 @@ function abrirModalDetalhes(bebida) {
     metaGrid.appendChild(div);
   });
   body.appendChild(metaGrid);
+
+  // Diagnóstico AI Palate Match
+  const matchInfo = calcularPalateMatch(bebida, catalogoAtual);
+  const matchBox = document.createElement("div");
+  matchBox.className = "modal-section-box";
+  const h4Match = document.createElement("h4");
+  h4Match.textContent = `🎯 Compatibilidade com Seu Paladar: ${matchInfo.score}%`;
+  matchBox.appendChild(h4Match);
+
+  if (matchInfo.motivos.length > 0) {
+    const ulMatch = document.createElement("p");
+    ulMatch.className = "helper-text";
+    ulMatch.textContent = matchInfo.motivos.join(" • ");
+    matchBox.appendChild(ulMatch);
+  }
+  body.appendChild(matchBox);
 
   if (bebida.notasSensoriais) {
     const notasBox = document.createElement("div");
@@ -954,22 +984,16 @@ function atualizarEstatisticasPerfil() {
   const grid = document.getElementById("perfil-estatisticas");
   if (!grid) return;
 
-  const total = catalogoAtual.length;
-  const favoritos = catalogoAtual.filter((b) => b.favorito).length;
-  const bloqueados = catalogoAtual.filter((b) => b.nuncaSugerir).length;
-  const avaliadas = catalogoAtual.filter((b) => b.avaliacao !== null && b.avaliacao !== undefined);
-  const mediaNota =
-    avaliadas.length > 0
-      ? (avaliadas.reduce((acc, b) => acc + Number(b.avaliacao), 0) / avaliadas.length).toFixed(1)
-      : "—";
-
+  const resumo = calcularResumoEstatistico(catalogoAtual);
   grid.innerHTML = "";
 
   const stats = [
-    [String(total), "Bebidas no Catálogo"],
-    [String(favoritos), "Favoritas ⭐"],
-    [String(mediaNota), "Média de Notas"],
-    [String(bloqueados), "Nunca Sugerir 🚫"]
+    [String(resumo.total), "Bebidas no Catálogo"],
+    [String(resumo.favoritos), "Favoritas ⭐"],
+    [String(resumo.mediaNota), "Média de Notas"],
+    [String(resumo.bloqueados), "Nunca Sugerir 🚫"],
+    [String(resumo.categoriaFavorita), "Categoria Favorita"],
+    [String(resumo.dulcorFavorito), "Dulçor Preferido"]
   ];
 
   stats.forEach(([valor, rotulo]) => {
@@ -988,6 +1012,7 @@ function atualizarEstatisticasPerfil() {
     box.appendChild(spanLab);
     grid.appendChild(box);
   });
+}
 }
 
 // ============================================================================
