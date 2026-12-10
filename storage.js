@@ -1,234 +1,424 @@
-/* ==========================================================================
-   STORAGE.JS — Camada de Armazenamento Local (IndexedDB - Plano Free)
-   Preparado para futura migração automática para Firebase (Plano Pro)
-   ========================================================================== */
+// storage.js
+// Camada Híbrida de Persistência: IndexedDB (Offline-First) + Cloud Firestore (Multi-Tenant Sync)
+// Sommeli-eh — Fase 4A (Etapa 4.1)
 
-const DB_NAME = 'SommeliEhDB';
+import {
+  dbCloud,
+  collection,
+  doc,
+  setDoc,
+  getDocs,
+  deleteDoc,
+  writeBatch,
+  serverTimestamp
+} from "./firebase-config.js";
+
+const DB_NAME = "SommeliEhDB";
 const DB_VERSION = 1;
-const STORE_BEBIDAS = 'bebidas';
-const STORE_PERFIL = 'perfil';
+const STORE_NAME = "bebidas";
+
+let dbInstance = null;
+let currentUser = null;
+let onSyncStatusCallback = null;
+
+/**
+ * Inicializa ou retorna a conexão com o IndexedDB local
+ */
+function abrirBancoLocal() {
+  return new Promise((resolve, reject) => {
+    if (dbInstance) {
+      resolve(dbInstance);
+      return;
+    }
+
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = (event) => {
+      const db = event.target.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        const store = db.createObjectStore(STORE_NAME, { keyPath: "id" });
+        store.createIndex("nome", "nome", { unique: false });
+        store.createIndex("categoria", "categoria", { unique: false });
+        store.createIndex("favorito", "favorito", { unique: false });
+      }
+    };
+
+    request.onsuccess = (event) => {
+      dbInstance = event.target.result;
+      resolve(dbInstance);
+    };
+
+    request.onerror = (event) => {
+      console.error("Erro ao abrir IndexedDB:", event.target.error);
+      reject(event.target.error);
+    };
+  });
+}
+
+/**
+ * Define o usuário autenticado atual e dispara callback de status
+ */
+function setUsuarioCloud(user) {
+  currentUser = user || null;
+}
+
+function setSyncStatusListener(callback) {
+  onSyncStatusCallback = callback;
+}
+
+function notificarSync(estado, mensagem = "") {
+  if (typeof onSyncStatusCallback === "function") {
+    onSyncStatusCallback({ estado, mensagem });
+  }
+}
+
+/**
+ * Sanitiza o objeto da bebida antes de enviar ao Firestore (remove undefined)
+ */
+function prepararParaFirestore(bebida) {
+  const limpo = {};
+  Object.keys(bebida).forEach((chave) => {
+    if (bebida[chave] !== undefined) {
+      limpo[chave] = bebida[chave];
+    }
+  });
+  limpo.updatedAtCloud = serverTimestamp();
+  return limpo;
+}
+
+/**
+ * Salva ou atualiza uma bebida no IndexedDB e, se logado, sincroniza com Firestore
+ */
+async function salvarBebida(bebida) {
+  const db = await abrirBancoLocal();
+
+  if (!bebida.id) {
+    bebida.id = `beb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  }
+  if (!bebida.dataCadastro) {
+    bebida.dataCadastro = new Date().toISOString();
+  }
+  bebida.atualizadoEm = new Date().toISOString();
+
+  // 1. Gravação imediata no IndexedDB (Offline-First)
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.put(bebida);
+    req.onsuccess = () => resolve(bebida);
+    req.onerror = (e) => reject(e.target.error);
+  });
+
+  // 2. Sincronização assíncrona com Cloud Firestore se autenticado
+  if (currentUser && navigator.onLine) {
+    try {
+      notificarSync("syncing", "Salvando na nuvem...");
+      const docRef = doc(dbCloud, "users", currentUser.uid, "bebidas", String(bebida.id));
+      await setDoc(docRef, prepararParaFirestore(bebida), { merge: true });
+      notificarSync("synced", "Sincronizado na nuvem");
+    } catch (err) {
+      console.warn("Falha ao sincronizar item na nuvem (mantido offline):", err);
+      notificarSync("offline", "Salvo localmente (pendente de rede)");
+    }
+  }
+
+  return bebida;
+}
+
+/**
+ * Lista todas as bebidas armazenadas no IndexedDB local
+ */
+async function listarBebidas() {
+  const db = await abrirBancoLocal();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = (e) => reject(e.target.error);
+  });
+}
+
+/**
+ * Busca uma bebida específica pelo ID
+ */
+async function buscarBebidaPorId(id) {
+  const db = await abrirBancoLocal();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = (e) => reject(e.target.error);
+  });
+}
+
+/**
+ * Exclui uma bebida do IndexedDB e do Cloud Firestore (se logado)
+ */
+async function excluirBebida(id) {
+  const db = await abrirBancoLocal();
+
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.delete(id);
+    req.onsuccess = () => resolve();
+    req.onerror = (e) => reject(e.target.error);
+  });
+
+  if (currentUser && navigator.onLine) {
+    try {
+      notificarSync("syncing", "Removendo da nuvem...");
+      const docRef = doc(dbCloud, "users", currentUser.uid, "bebidas", String(id));
+      await deleteDoc(docRef);
+      notificarSync("synced", "Sincronizado na nuvem");
+    } catch (err) {
+      console.warn("Falha ao excluir item na nuvem:", err);
+      notificarSync("error", "Erro ao sincronizar exclusão");
+    }
+  }
+}
+
+/**
+ * Migração e Sincronização Bidirecional (IndexedDB <-> Firestore) ao fazer login
+ * - Envia registros locais que ainda não existem ou são mais recentes na nuvem
+ * - Baixa registros da nuvem que ainda não existem ou são mais recentes localmente
+ */
+async function sincronizarComNuvem(user) {
+  if (!user) return { enviados: 0, baixados: 0 };
+  currentUser = user;
+
+  if (!navigator.onLine) {
+    notificarSync("offline", "Modo offline (dados locais ativos)");
+    return { enviados: 0, baixados: 0 };
+  }
+
+  try {
+    notificarSync("syncing", "Sincronizando catálogo...");
+
+    const locais = await listarBebidas();
+    const mapaLocal = new Map(locais.map((item) => [String(item.id), item]));
+
+    const colRef = collection(dbCloud, "users", user.uid, "bebidas");
+    const snapshot = await getDocs(colRef);
+    const mapaNuvem = new Map();
+
+    snapshot.forEach((docSnap) => {
+      const dados = docSnap.data();
+      delete dados.updatedAtCloud;
+      mapaNuvem.set(String(docSnap.id), { ...dados, id: docSnap.id });
+    });
+
+    const paraEnviar = [];
+    const paraSalvarLocal = [];
+
+    // 1. Verifica itens locais para subir (migração inicial ou edições locais mais recentes)
+    for (const [id, itemLocal] of mapaLocal.entries()) {
+      const itemNuvem = mapaNuvem.get(id);
+      if (!itemNuvem) {
+        paraEnviar.push(itemLocal);
+      } else {
+        const dataLocal = new Date(itemLocal.atualizadoEm || itemLocal.dataCadastro || 0).getTime();
+        const dataNuvem = new Date(itemNuvem.atualizadoEm || itemNuvem.dataCadastro || 0).getTime();
+        if (dataLocal > dataNuvem) {
+          paraEnviar.push(itemLocal);
+        }
+      }
+    }
+
+    // 2. Verifica itens da nuvem para baixar (restauração em outro aparelho ou updates mais recentes)
+    for (const [id, itemNuvem] of mapaNuvem.entries()) {
+      const itemLocal = mapaLocal.get(id);
+      if (!itemLocal) {
+        paraSalvarLocal.push(itemNuvem);
+      } else {
+        const dataLocal = new Date(itemLocal.atualizadoEm || itemLocal.dataCadastro || 0).getTime();
+        const dataNuvem = new Date(itemNuvem.atualizadoEm || itemNuvem.dataCadastro || 0).getTime();
+        if (dataNuvem > dataLocal) {
+          paraSalvarLocal.push(itemNuvem);
+        }
+      }
+    }
+
+    // Envia em lotes (Batch de até 400 docs por segurança do limite de 500 do Firestore)
+    if (paraEnviar.length > 0) {
+      const batch = writeBatch(dbCloud);
+      paraEnviar.slice(0, 400).forEach((item) => {
+        const refDoc = doc(dbCloud, "users", user.uid, "bebidas", String(item.id));
+        batch.set(refDoc, prepararParaFirestore(item), { merge: true });
+      });
+      await batch.commit();
+    }
+
+    // Grava itens baixados no IndexedDB
+    if (paraSalvarLocal.length > 0) {
+      const db = await abrirBancoLocal();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        const store = tx.objectStore(STORE_NAME);
+        paraSalvarLocal.forEach((item) => store.put(item));
+        tx.oncomplete = () => resolve();
+        tx.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    const totalMsg =
+      paraEnviar.length > 0 || paraSalvarLocal.length > 0
+        ? `Nuvem atualizada (+${paraEnviar.length} env / +${paraSalvarLocal.length} rec)`
+        : "Catálogo 100% sincronizado";
+
+    notificarSync("synced", totalMsg);
+    return { enviados: paraEnviar.length, baixados: paraSalvarLocal.length };
+  } catch (err) {
+    console.error("Erro na sincronização com Firestore:", err);
+    notificarSync("error", "Erro ao sincronizar com a nuvem");
+    throw err;
+  }
+}
+
+/**
+ * Comprime imagem via HTML Canvas (máx 800px / qualidade 0.72 -> ~120 KB)
+ */
+function comprimirImagem(file, maxWidth = 800, quality = 0.72) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+        resolve(dataUrl);
+      };
+      img.onerror = (err) => reject(err);
+      img.src = e.target.result;
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Exporta todo o catálogo local em arquivo JSON para portabilidade manual
+ */
+async function exportarBackupJson() {
+  const bebidas = await listarBebidas();
+  const payload = {
+    app: "Sommeli-eh",
+    versao: "4.1",
+    exportadoEm: new Date().toISOString(),
+    totalRegistros: bebidas.length,
+    bebidas
+  };
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const dataHoje = new Date().toISOString().split("T")[0];
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `sommeli-eh-backup-${dataHoje}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  return bebidas.length;
+}
+
+/**
+ * Importa arquivo JSON em modo Mesclar (preserva dados mais recentes e envia para nuvem se logado)
+ */
+async function importarBackupJsonMesclar(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const conteudo = JSON.parse(e.target.result);
+        const listaImportada = Array.isArray(conteudo) ? conteudo : conteudo.bebidas;
+
+        if (!Array.isArray(listaImportada)) {
+          throw new Error("Formato de backup JSON inválido.");
+        }
+
+        const existentes = await listarBebidas();
+        const mapaExistentes = new Map(existentes.map((b) => [String(b.id), b]));
+
+        let adicionados = 0;
+        let atualizados = 0;
+
+        for (const item of listaImportada) {
+          if (!item || !item.nome) continue;
+          const id = String(item.id || `beb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`);
+          item.id = id;
+
+          const atual = mapaExistentes.get(id);
+          if (!atual) {
+            await salvarBebida(item);
+            adicionados++;
+          } else {
+            const dataAtual = new Date(atual.atualizadoEm || atual.dataCadastro || 0).getTime();
+            const dataImport = new Date(item.atualizadoEm || item.dataCadastro || 0).getTime();
+            if (dataImport > dataAtual) {
+              await salvarBebida(item);
+              atualizados++;
+            }
+          }
+        }
+
+        resolve({ adicionados, atualizados, totalLido: listaImportada.length });
+      } catch (err) {
+        reject(err);
+      }
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsText(file);
+  });
+}
 
 const SommeliStorage = {
-  db: null,
-
-  // 1. Inicializa e abre o banco de dados local no navegador do celular
-  async init() {
-    if (this.db) return this.db;
-
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-      // Executado na primeira abertura ou quando a versão do banco sobe
-      request.onupgradeneeded = (event) => {
-        const db = event.target.result;
-
-        // Tabela (ObjectStore) de Bebidas
-        if (!db.objectStoreNames.contains(STORE_BEBIDAS)) {
-          const store = db.createObjectStore(STORE_BEBIDAS, { keyPath: 'id' });
-          store.createIndex('userId', 'userId', { unique: false });
-          store.createIndex('categoria', 'categoria', { unique: false });
-        }
-
-        // Tabela de Perfil e Preferências do Usuário
-        if (!db.objectStoreNames.contains(STORE_PERFIL)) {
-          db.createObjectStore(STORE_PERFIL, { keyPath: 'userId' });
-        }
-      };
-
-      request.onsuccess = (event) => {
-        this.db = event.target.result;
-        resolve(this.db);
-      };
-
-      request.onerror = (event) => {
-        console.error('Erro ao abrir IndexedDB:', event.target.error);
-        reject(event.target.error);
-      };
-    });
-  },
-
-  // 2. Salvar ou Atualizar uma Bebida (Insert / Update)
-  async salvarBebida(bebida) {
-    await this.init();
-    return new Promise((resolve, reject) => {
-      const tx = this.db.transaction([STORE_BEBIDAS], 'readwrite');
-      const store = tx.objectStore(STORE_BEBIDAS);
-
-      // Garante ID único e carimbo de data/hora
-      if (!bebida.id) {
-        bebida.id = 'beb_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-      }
-      bebida.userId = bebida.userId || 'usuario_demo';
-      bebida.atualizadoEm = new Date().toISOString();
-
-      const request = store.put(bebida);
-      request.onsuccess = () => resolve(bebida);
-      request.onerror = () => reject(request.error);
-    });
-  },
-
-  // 3. Listar todas as bebidas do usuário local
-  async listarBebidas(userId = 'usuario_demo') {
-    await this.init();
-    return new Promise((resolve, reject) => {
-      const tx = this.db.transaction([STORE_BEBIDAS], 'readonly');
-      const store = tx.objectStore(STORE_BEBIDAS);
-      const index = store.index('userId');
-      const request = index.getAll(userId);
-
-      request.onsuccess = () => {
-        // Ordena da mais recente para a mais antiga
-        const lista = request.result.sort((a, b) =>
-          new Date(b.atualizadoEm) - new Date(a.atualizadoEm)
-        );
-        resolve(lista);
-      };
-      request.onerror = () => reject(request.error);
-    });
-  },
-
-  // 4. Buscar uma bebida específica pelo ID (para edição)
-  async obterBebidaPorId(id) {
-    await this.init();
-    return new Promise((resolve, reject) => {
-      const tx = this.db.transaction([STORE_BEBIDAS], 'readonly');
-      const store = tx.objectStore(STORE_BEBIDAS);
-      const request = store.get(id);
-
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-  },
-
-  // 5. Excluir uma bebida
-  async excluirBebida(id) {
-    await this.init();
-    return new Promise((resolve, reject) => {
-      const tx = this.db.transaction([STORE_BEBIDAS], 'readwrite');
-      const store = tx.objectStore(STORE_BEBIDAS);
-      const request = store.delete(id);
-
-      request.onsuccess = () => resolve(true);
-      request.onerror = () => reject(request.error);
-    });
-  },
-
-  // 6. Salvar Preferências e Lista "Nunca Sugerir"
-  async salvarPerfil(dadosPerfil) {
-    await this.init();
-    return new Promise((resolve, reject) => {
-      const tx = this.db.transaction([STORE_PERFIL], 'readwrite');
-      const store = tx.objectStore(STORE_PERFIL);
-
-      const perfil = {
-        userId: 'usuario_demo',
-        plano: 'free',
-        nuncaSugerir: dadosPerfil.nuncaSugerir || [],
-        atualizadoEm: new Date().toISOString()
-      };
-
-      const request = store.put(perfil);
-      request.onsuccess = () => resolve(perfil);
-      request.onerror = () => reject(request.error);
-    });
-  },
-
-  // 7. Carregar Preferências do Usuário
-  async obterPerfil(userId = 'usuario_demo') {
-    await this.init();
-    return new Promise((resolve, reject) => {
-      const tx = this.db.transaction([STORE_PERFIL], 'readonly');
-      const store = tx.objectStore(STORE_PERFIL);
-      const request = store.get(userId);
-
-      request.onsuccess = () => {
-        resolve(request.result || { userId, plano: 'free', nuncaSugerir: [] });
-      };
-      request.onerror = () => reject(request.error);
-    });
-  },
-
-  // 8. Exportar Backup Completo em JSON (Bebidas + Fotos Base64 + Perfil)
-  async exportarBackupJson(userId = 'usuario_demo') {
-    const bebidas = await this.listarBebidas(userId);
-    const perfil = await this.obterPerfil(userId);
-
-    return {
-      app: 'Sommeli-eh',
-      versaoSchema: 1,
-      exportadoEm: new Date().toISOString(),
-      perfil: {
-        nuncaSugerir: Array.isArray(perfil.nuncaSugerir) ? perfil.nuncaSugerir : []
-      },
-      bebidas
-    };
-  },
-
-  // 9. Importar Backup JSON em Modo Mesclar (Nunca apaga registros locais existentes)
-  async importarBackupJsonMesclar(dadosBackup, userId = 'usuario_demo') {
-    if (!dadosBackup || typeof dadosBackup !== 'object') {
-      throw new Error('Arquivo JSON inválido.');
-    }
-
-    const bebidasImportadas = Array.isArray(dadosBackup.bebidas) ? dadosBackup.bebidas : null;
-    if (!bebidasImportadas) {
-      throw new Error('O arquivo selecionado não contém uma lista válida de bebidas.');
-    }
-
-    await this.init();
-
-    // Mescla lista "Nunca Sugerir" sem duplicar itens
-    const perfilAtual = await this.obterPerfil(userId);
-    const listaAtual = Array.isArray(perfilAtual.nuncaSugerir) ? perfilAtual.nuncaSugerir : [];
-    const listaNova = Array.isArray(dadosBackup.perfil?.nuncaSugerir)
-      ? dadosBackup.perfil.nuncaSugerir.map((t) => String(t).trim()).filter(Boolean)
-      : [];
-
-    const mapaTermos = new Map();
-    [...listaAtual, ...listaNova].forEach((termo) => {
-      const chave = termo.toLowerCase();
-      if (!mapaTermos.has(chave)) {
-        mapaTermos.set(chave, termo);
-      }
-    });
-    const perfilMesclado = await this.salvarPerfil({
-      nuncaSugerir: Array.from(mapaTermos.values())
-    });
-
-    // Mescla bebidas no IndexedDB via put (atualiza se ID existir, insere se for nova)
-    let totalProcessadas = 0;
-    await new Promise((resolve, reject) => {
-      const tx = this.db.transaction([STORE_BEBIDAS], 'readwrite');
-      const store = tx.objectStore(STORE_BEBIDAS);
-
-      for (const item of bebidasImportadas) {
-        if (!item || typeof item !== 'object' || !item.nome) continue;
-
-        const registroLimpo = {
-          ...item,
-          id:
-            typeof item.id === 'string' && item.id.trim()
-              ? item.id.trim()
-              : 'beb_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
-          userId,
-          nome: String(item.nome).trim(),
-          marca: item.marca ? String(item.marca).trim() : '',
-          categoria: item.categoria ? String(item.categoria).trim() : 'outro',
-          fotoRotuloUrl: typeof item.fotoRotuloUrl === 'string' ? item.fotoRotuloUrl : '',
-          atualizadoEm: item.atualizadoEm || new Date().toISOString()
-        };
-
-        store.put(registroLimpo);
-        totalProcessadas += 1;
-      }
-
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => reject(tx.error);
-    });
-
-    return {
-      bebidasImportadas: totalProcessadas,
-      perfil: perfilMesclado
-    };
-  }
+  abrirBancoLocal,
+  setUsuarioCloud,
+  setSyncStatusListener,
+  salvarBebida,
+  listarBebidas,
+  buscarBebidaPorId,
+  excluirBebida,
+  sincronizarComNuvem,
+  comprimirImagem,
+  exportarBackupJson,
+  importarBackupJsonMesclar
 };
+
+// Mantém compatibilidade global com scripts não-modulares ou chamadas diretas
+window.SommeliStorage = SommeliStorage;
+
+export {
+  abrirBancoLocal,
+  setUsuarioCloud,
+  setSyncStatusListener,
+  salvarBebida,
+  listarBebidas,
+  buscarBebidaPorId,
+  excluirBebida,
+  sincronizarComNuvem,
+  comprimirImagem,
+  exportarBackupJson,
+  importarBackupJsonMesclar
+};
+
+export default SommeliStorage;
