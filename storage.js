@@ -1,6 +1,6 @@
 // storage.js
 // Camada Híbrida de Persistência: IndexedDB (Offline-First) + Cloud Firestore (Multi-Tenant Sync)
-// Sommeli-eh — Fase 4A (Etapa 4.1)
+// Sommeli-eh — Fase 4B (Etapa 4.5)
 
 import {
   dbCloud,
@@ -209,8 +209,11 @@ async function excluirBebida(id) {
     }
   }
 }
+
 /**
  * Migração e Sincronização Bidirecional (IndexedDB <-> Firestore) ao fazer login
+ * - Envia registros locais que ainda não existem ou são mais recentes na nuvem
+ * - Baixa registros da nuvem que ainda não existem ou são mais recentes localmente
  */
 async function sincronizarComNuvem(user) {
   if (!user) return { enviados: 0, baixados: 0 };
@@ -235,8 +238,6 @@ async function sincronizarComNuvem(user) {
       const dados = docSnap.data();
       delete dados.updatedAtCloud;
       mapaNuvem.set(String(docSnap.id), normalizarRegistroBebida({ ...dados, id: docSnap.id }));
-    });
-      mapaNuvem.set(String(docSnap.id), { ...dados, id: docSnap.id });
     });
 
     const paraEnviar = [];
@@ -348,7 +349,7 @@ async function exportarBackupJson() {
   const bebidas = await listarBebidas();
   const payload = {
     app: "Sommeli-eh",
-    versao: "4.1",
+    versao: "4.5",
     exportadoEm: new Date().toISOString(),
     totalRegistros: bebidas.length,
     bebidas
@@ -423,6 +424,7 @@ const SommeliStorage = {
   abrirBancoLocal,
   setUsuarioCloud,
   setSyncStatusListener,
+  normalizarRegistroBebida,
   salvarBebida,
   listarBebidas,
   buscarBebidaPorId,
@@ -433,13 +435,13 @@ const SommeliStorage = {
   importarBackupJsonMesclar
 };
 
-// Mantém compatibilidade global com scripts não-modulares ou chamadas diretas
 window.SommeliStorage = SommeliStorage;
 
 export {
   abrirBancoLocal,
   setUsuarioCloud,
   setSyncStatusListener,
+  normalizarRegistroBebida,
   salvarBebida,
   listarBebidas,
   buscarBebidaPorId,

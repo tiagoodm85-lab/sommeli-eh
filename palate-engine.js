@@ -1,5 +1,5 @@
 // palate-engine.js
-// AI Palate Match Engine (0% a 100% Client-Side) — Sommeli-eh (Fase 4A - Etapa 4.3)
+// AI Palate Match Engine (0% a 100% Client-Side) — Sommeli-eh (Fase 4B - Etapa 4.5)
 
 const STOPWORDS_PT = new Set([
   "de", "da", "do", "das", "dos", "e", "em", "no", "na", "nos", "nas",
@@ -304,35 +304,6 @@ function calcularResumoEstatistico(catalogo = []) {
   return {
     total,
     wishlistTotal,
-    favoritos,
-    bloqueados,
-    mediaNota,
-    categoriaFavorita: perfil.categoriaFavorita || "—",
-    dulcorFavorito: perfil.dulcorFavorito || "—"
-  };
-}
-
-/**
- * Calcula estatísticas consolidadas e livres de NaN para a aba Perfil
- */
-function calcularResumoEstatistico(catalogo = []) {
-  const total = catalogo.length;
-  const favoritos = catalogo.filter((b) => Boolean(b.favorito)).length;
-  const bloqueados = catalogo.filter((b) => Boolean(b.nuncaSugerir)).length;
-
-  const notasValidas = catalogo
-    .map((b) => numeroValido(b.avaliacao))
-    .filter((n) => n !== null);
-
-  const mediaNota =
-    notasValidas.length > 0
-      ? (notasValidas.reduce((acc, n) => acc + n, 0) / notasValidas.length).toFixed(1)
-      : "—";
-
-  const perfil = construirPerfilPaladar(catalogo);
-
-  return {
-    total,
     favoritos,
     bloqueados,
     mediaNota,
