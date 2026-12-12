@@ -1,8 +1,8 @@
 // lcbo-parser.js
-// Extrator Inteligente de Ficha Técnica (LCBO / Rótulos / E-commerce) — Sommeli-eh (Etapa 4.4)
+// Extrator Inteligente de Ficha Técnica (LCBO / Rótulos / E-commerce / Share Target) — Sommeli-eh (Etapa 4.5)
 
 /**
- * Extrai dados estruturados a partir de texto colado da LCBO ou descrição de bebida
+ * Extrai dados estruturados a partir de texto colado da LCBO, URL compartilhada ou descrição de bebida
  * @param {string} textoBruto
  * @returns {object} Campos preenchidos + lista de campos detectados
  */
@@ -10,6 +10,7 @@ function extrairDadosBebida(textoBruto) {
   const resultado = {
     nome: "",
     marca: "",
+    lcbo_sku: "",
     categoria: "",
     dulcor: "",
     acucarGPorL: null,
@@ -25,21 +26,58 @@ function extrairDadosBebida(textoBruto) {
   const texto = textoBruto.replace(/\r/g, "").trim();
   if (!texto) return resultado;
 
+  // 0. Extração de SKU LCBO (texto "LCBO #123456", "SKU: 123456" ou slug de URL "-123456")
+  const matchSkuTexto = texto.match(/(?:lcbo|vintages|sku|item)\s*#?:?\s*(\d{5,8})/i);
+  const matchSkuUrl = texto.match(/lcbo\.com\/[^\s?#]*?-(\d{5,8})(?:[/?#]|$)/i);
+  if (matchSkuTexto) {
+    resultado.lcbo_sku = matchSkuTexto[1];
+    resultado.detectados.push(`SKU (#${resultado.lcbo_sku})`);
+  } else if (matchSkuUrl) {
+    resultado.lcbo_sku = matchSkuUrl[1];
+    resultado.detectados.push(`SKU (#${resultado.lcbo_sku})`);
+  }
+
+  // Filtra linhas removendo URLs puras para não poluir o nome
   const linhas = texto
     .split("\n")
     .map((l) => l.trim())
-    .filter((l) => l.length > 0);
+    .filter((l) => l.length > 0 && !/^https?:\/\//i.test(l));
 
   // 1. Nome provável (primeira linha relevante que não seja preço/código LCBO)
   const primeiraLinhaUtil = linhas.find(
     (l) =>
-      !/^(lcbo|vintages|sku|item)\s*#?\s*\d+/i.test(l) &&
+      !/^(lcbo|vintages|sku|item)\s*#?:?\s*\d+/i.test(l) &&
       !/^\$?\s*\d+[.,]\d{2}$/.test(l) &&
       l.length >= 3
   );
+
   if (primeiraLinhaUtil) {
-    resultado.nome = primeiraLinhaUtil.slice(0, 120);
+    resultado.nome = primeiraLinhaUtil
+      .replace(/\s*\|\s*LCBO.*$/i, "")
+      .replace(/\s*-\s*LCBO.*$/i, "")
+      .trim()
+      .slice(0, 120);
     resultado.detectados.push("Nome");
+  } else {
+    // Fallback: extrai nome legível a partir do slug da URL da LCBO
+    const matchSlugUrl = texto.match(/lcbo\.com\/(?:en|fr)\/([a-z0-9-]+)-\d{5,8}/i);
+    if (matchSlugUrl) {
+      const nomeSlug = matchSlugUrl[1]
+        .split("-")
+        .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+        .join(" ");
+      resultado.nome = nomeSlug.slice(0, 120);
+      resultado.detectados.push("Nome (URL)");
+    }
+  }
+
+  // 1.1 Marca / Produtor explícito ("By Catena", "Brand: Smirnoff", "Producer: ...")
+  const matchMarca =
+    texto.match(/(?:brand|producer|marca|produtor|winery|brewery)\s*:\s*([^\n|]+)/i) ||
+    texto.match(/\bby\s+([A-ZÀ-Ú][A-Za-zÀ-ú0-9&'. -]{2,40})(?:\n|\||$)/);
+  if (matchMarca) {
+    resultado.marca = matchMarca[1].trim().slice(0, 80);
+    resultado.detectados.push(`Marca (${resultado.marca})`);
   }
 
   // 2. Preço em CAD ($18.95, CAD 24.99)
@@ -109,7 +147,6 @@ function extrairDadosBebida(textoBruto) {
   } else if (/\b(dry|seco|brut)\b/i.test(textoLower)) {
     resultado.dulcor = "Seco";
   } else if (resultado.acucarGPorL !== null) {
-    // Inferência automática pelo g/L quando não explicitado no texto
     if (resultado.acucarGPorL <= 4) resultado.dulcor = "Extra Seco";
     else if (resultado.acucarGPorL <= 12) resultado.dulcor = "Seco";
     else if (resultado.acucarGPorL <= 35) resultado.dulcor = "Meio-Seco";
