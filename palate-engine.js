@@ -41,10 +41,11 @@ function numeroValido(val) {
 }
 
 /**
- * Calcula peso positivo de uma bebida no histórico do usuário (0 a 5)
+ * Calcula peso positivo de uma bebida experimentada no histórico do usuário (0 a 5)
+ * Itens na wishlist nunca influenciam o perfil base.
  */
 function pesoPositivoBebida(b) {
-  if (!b || b.nuncaSugerir) return 0;
+  if (!b || b.nuncaSugerir || b.status === "wishlist") return 0;
   const nota = numeroValido(b.avaliacao);
   const fav = Boolean(b.favorito);
   const compras = numeroValido(b.vezesComprado) || 0;
@@ -55,7 +56,7 @@ function pesoPositivoBebida(b) {
     if (nota >= 4.5) peso += 2.5;
     else if (nota >= 4.0) peso += 2.0;
     else if (nota >= 3.5) peso += 1.2;
-    else if (nota < 3.0) return 0; // Nota baixa não entra como referência positiva
+    else if (nota < 3.0) return 0;
   }
   if (compras >= 2) peso += Math.min(1.5, compras * 0.4);
 
@@ -63,7 +64,7 @@ function pesoPositivoBebida(b) {
 }
 
 /**
- * Constrói o Perfil de Paladar consolidado do usuário a partir do catálogo
+ * Constrói o Perfil de Paladar consolidado do usuário apenas com bebidas experimentadas
  */
 function construirPerfilPaladar(catalogo = []) {
   const categoriasPeso = new Map();
@@ -81,6 +82,7 @@ function construirPerfilPaladar(catalogo = []) {
   let totalReferenciasPositivas = 0;
 
   catalogo.forEach((b) => {
+    if (b.status === "wishlist") return;
     const peso = pesoPositivoBebida(b);
     if (peso <= 0) return;
 
@@ -117,7 +119,6 @@ function construirPerfilPaladar(catalogo = []) {
     });
   });
 
-  // Ordena categorias e dulçores favoritos
   const topCategorias = [...categoriasPeso.entries()].sort((a, b) => b[1] - a[1]);
   const topDulcores = [...dulcorPeso.entries()].sort((a, b) => b[1] - a[1]);
   const maxPesoCategoria = topCategorias.length > 0 ? topCategorias[0][1] : 0;
@@ -140,20 +141,21 @@ function construirPerfilPaladar(catalogo = []) {
 }
 
 /**
- * Calcula o Match de Paladar (0 a 100%) de uma bebida em relação ao perfil do usuário
- * Retorna { score: number, nivel: "alto" | "medio" | "baixo" | "bloqueado", motivos: string[] }
+ * Calcula o Match de Paladar (0 a 100%) e lista alertas discretos para campos que não deram match
  */
 function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
   if (!bebida || bebida.nuncaSugerir) {
     return {
       score: 0,
       nivel: "bloqueado",
-      motivos: ["Marcada como Nunca Sugerir"]
+      motivos: ["Marcada como Nunca Sugerir"],
+      alertasDivergencia: ["Bloqueada na lista Nunca Sugerir"]
     };
   }
 
   const perfil = perfilPreCalculado || construirPerfilPaladar(catalogo);
   const motivos = [];
+  const alertasDivergencia = [];
 
   // Cold start: quando ainda não há avaliações/favoritos suficientes no catálogo
   if (perfil.totalReferenciasPositivas === 0) {
@@ -166,12 +168,13 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
     return {
       score: Math.max(0, Math.min(100, base)),
       nivel: base >= 75 ? "alto" : base >= 50 ? "medio" : "baixo",
-      motivos: ["Avalie ou favorite bebidas para calibrar seu paladar"]
+      motivos: ["Avalie ou favorite bebidas para calibrar seu paladar"],
+      alertasDivergencia: []
     };
   }
 
   // 1. Categoria (até 30 pts)
-  let ptsCategoria = 12; // base neutra
+  let ptsCategoria = 12;
   if (bebida.categoria && perfil.maxPesoCategoria > 0) {
     const pesoCat = perfil.categoriasPeso.get(bebida.categoria) || 0;
     if (pesoCat > 0) {
@@ -180,6 +183,7 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
       if (ratio >= 0.75) motivos.push(`Categoria favorita (${bebida.categoria})`);
     } else {
       ptsCategoria = 8;
+      alertasDivergencia.push(`Categoria (${bebida.categoria})`);
     }
   }
 
@@ -193,6 +197,7 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
       motivos.push(`Dulçor alinhado (${bebida.dulcor})`);
     } else {
       ptsDulcor = 6;
+      alertasDivergencia.push(`Dulçor (${bebida.dulcor})`);
     }
   } else if (acucar !== null && perfil.acucarMedio !== null) {
     const diff = Math.abs(acucar - perfil.acucarMedio);
@@ -203,6 +208,7 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
       ptsDulcor = 17;
     } else {
       ptsDulcor = 8;
+      alertasDivergencia.push(`Açúcar (${acucar} g/L)`);
     }
   }
 
@@ -218,6 +224,7 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
       ptsAbv = 11;
     } else {
       ptsAbv = 5;
+      alertasDivergencia.push(`ABV (${abv}%)`);
     }
   }
 
@@ -257,7 +264,6 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
 
   let scoreTotal = ptsCategoria + ptsDulcor + ptsAbv + ptsSensorial + ptsDireto;
 
-  // Penalização se a própria bebida já recebeu nota muito baixa (< 3.0)
   if (notaItem !== null && notaItem < 3.0 && !bebida.favorito) {
     scoreTotal = Math.min(scoreTotal, 38);
   }
@@ -268,7 +274,41 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
   return {
     score: scoreFinal,
     nivel,
-    motivos: motivos.slice(0, 3)
+    motivos: motivos.slice(0, 3),
+    alertasDivergencia: alertasDivergencia.slice(0, 3)
+  };
+}
+
+/**
+ * Calcula estatísticas consolidadas (considerando apenas bebidas experimentadas nas métricas de paladar)
+ */
+function calcularResumoEstatistico(catalogo = []) {
+  const experimentadas = catalogo.filter((b) => b.status !== "wishlist");
+  const wishlistTotal = catalogo.filter((b) => b.status === "wishlist").length;
+
+  const total = experimentadas.length;
+  const favoritos = experimentadas.filter((b) => Boolean(b.favorito)).length;
+  const bloqueados = experimentadas.filter((b) => Boolean(b.nuncaSugerir)).length;
+
+  const notasValidas = experimentadas
+    .map((b) => numeroValido(b.avaliacao))
+    .filter((n) => n !== null);
+
+  const mediaNota =
+    notasValidas.length > 0
+      ? (notasValidas.reduce((acc, n) => acc + n, 0) / notasValidas.length).toFixed(1)
+      : "—";
+
+  const perfil = construirPerfilPaladar(experimentadas);
+
+  return {
+    total,
+    wishlistTotal,
+    favoritos,
+    bloqueados,
+    mediaNota,
+    categoriaFavorita: perfil.categoriaFavorita || "—",
+    dulcorFavorito: perfil.dulcorFavorito || "—"
   };
 }
 

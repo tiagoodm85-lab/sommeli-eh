@@ -73,13 +73,30 @@ function notificarSync(estado, mensagem = "") {
 }
 
 /**
+ * Garante que toda bebida tenha status obrigatório ("experimentada" | "wishlist")
+ * e estrutura consistente (Retrocompatibilidade Fase 4B)
+ */
+function normalizarRegistroBebida(bebida) {
+  if (!bebida || typeof bebida !== "object") return bebida;
+  const statusValido = bebida.status === "wishlist" ? "wishlist" : "experimentada";
+  return {
+    ...bebida,
+    status: statusValido,
+    lcbo_sku: bebida.lcbo_sku ? String(bebida.lcbo_sku).trim() : "",
+    origem_ingestao: bebida.origem_ingestao || "manual",
+    indicado_por: bebida.indicado_por ? String(bebida.indicado_por).trim() : ""
+  };
+}
+
+/**
  * Sanitiza e normaliza o objeto da bebida antes de enviar ao Firestore (remove undefined e padroniza tipos)
  */
 function prepararParaFirestore(bebida) {
+  const normalizada = normalizarRegistroBebida(bebida);
   const limpo = {};
-  Object.keys(bebida).forEach((chave) => {
-    if (bebida[chave] !== undefined) {
-      limpo[chave] = bebida[chave];
+  Object.keys(normalizada).forEach((chave) => {
+    if (normalizada[chave] !== undefined) {
+      limpo[chave] = normalizada[chave];
     }
   });
   if (limpo.id !== undefined) {
@@ -100,21 +117,22 @@ function prepararParaFirestore(bebida) {
  */
 async function salvarBebida(bebida) {
   const db = await abrirBancoLocal();
+  const registro = normalizarRegistroBebida(bebida);
 
-  if (!bebida.id) {
-    bebida.id = `beb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  if (!registro.id) {
+    registro.id = `beb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   }
-  if (!bebida.dataCadastro) {
-    bebida.dataCadastro = new Date().toISOString();
+  if (!registro.dataCadastro) {
+    registro.dataCadastro = new Date().toISOString();
   }
-  bebida.atualizadoEm = new Date().toISOString();
+  registro.atualizadoEm = new Date().toISOString();
 
   // 1. Gravação imediata no IndexedDB (Offline-First)
   await new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
-    const req = store.put(bebida);
-    req.onsuccess = () => resolve(bebida);
+    const req = store.put(registro);
+    req.onsuccess = () => resolve(registro);
     req.onerror = (e) => reject(e.target.error);
   });
 
@@ -122,8 +140,8 @@ async function salvarBebida(bebida) {
   if (currentUser && navigator.onLine) {
     try {
       notificarSync("syncing", "Salvando na nuvem...");
-      const docRef = doc(dbCloud, "users", currentUser.uid, "bebidas", String(bebida.id));
-      await setDoc(docRef, prepararParaFirestore(bebida), { merge: true });
+      const docRef = doc(dbCloud, "users", currentUser.uid, "bebidas", String(registro.id));
+      await setDoc(docRef, prepararParaFirestore(registro), { merge: true });
       notificarSync("synced", "Sincronizado na nuvem");
     } catch (err) {
       console.warn("Falha ao sincronizar item na nuvem (mantido offline):", err);
@@ -131,11 +149,11 @@ async function salvarBebida(bebida) {
     }
   }
 
-  return bebida;
+  return registro;
 }
 
 /**
- * Lista todas as bebidas armazenadas no IndexedDB local
+ * Lista todas as bebidas armazenadas no IndexedDB local (já normalizadas com status obrigatório)
  */
 async function listarBebidas() {
   const db = await abrirBancoLocal();
@@ -143,7 +161,10 @@ async function listarBebidas() {
     const tx = db.transaction(STORE_NAME, "readonly");
     const store = tx.objectStore(STORE_NAME);
     const req = store.getAll();
-    req.onsuccess = () => resolve(req.result || []);
+    req.onsuccess = () => {
+      const lista = (req.result || []).map((item) => normalizarRegistroBebida(item));
+      resolve(lista);
+    };
     req.onerror = (e) => reject(e.target.error);
   });
 }
@@ -157,7 +178,7 @@ async function buscarBebidaPorId(id) {
     const tx = db.transaction(STORE_NAME, "readonly");
     const store = tx.objectStore(STORE_NAME);
     const req = store.get(id);
-    req.onsuccess = () => resolve(req.result || null);
+    req.onsuccess = () => resolve(req.result ? normalizarRegistroBebida(req.result) : null);
     req.onerror = (e) => reject(e.target.error);
   });
 }
@@ -188,11 +209,8 @@ async function excluirBebida(id) {
     }
   }
 }
-
 /**
  * Migração e Sincronização Bidirecional (IndexedDB <-> Firestore) ao fazer login
- * - Envia registros locais que ainda não existem ou são mais recentes na nuvem
- * - Baixa registros da nuvem que ainda não existem ou são mais recentes localmente
  */
 async function sincronizarComNuvem(user) {
   if (!user) return { enviados: 0, baixados: 0 };
@@ -216,6 +234,8 @@ async function sincronizarComNuvem(user) {
     snapshot.forEach((docSnap) => {
       const dados = docSnap.data();
       delete dados.updatedAtCloud;
+      mapaNuvem.set(String(docSnap.id), normalizarRegistroBebida({ ...dados, id: docSnap.id }));
+    });
       mapaNuvem.set(String(docSnap.id), { ...dados, id: docSnap.id });
     });
 
