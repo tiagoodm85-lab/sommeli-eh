@@ -1,11 +1,23 @@
 // palate-engine.js
-// AI Palate Match Engine (0% a 100% Client-Side) — Sommeli-eh (Fase 4B - Etapa 4.5)
+// AI Palate Match Engine v4.5.2 (0% a 100% Client-Side + Pattern Discovery + Micro-Onboarding)
+// Sommeli-eh — Fase 4B (Etapa 4.5.2)
+
+const STORAGE_KEY_ONBOARDING = "sommeli_onboarding_prefs";
+const LIMIAR_APRENDIZADO_AUTOMATICO = 5;
 
 const STOPWORDS_PT = new Set([
   "de", "da", "do", "das", "dos", "e", "em", "no", "na", "nos", "nas",
   "um", "uma", "uns", "umas", "com", "sem", "por", "para", "que", "muito",
   "pouco", "bem", "mais", "menos", "como", "mas", "ou", "ao", "aos", "a", "o"
 ]);
+
+const MAPA_ACUCAR_POR_DULCOR = {
+  "Extra Seco": 2,
+  "Seco": 6,
+  "Meio-Seco": 18,
+  "Suave / Doce": 45,
+  "Licoroso / Sobremesa": 90
+};
 
 /**
  * Normaliza texto para comparação léxica sem acentos
@@ -41,8 +53,82 @@ function numeroValido(val) {
 }
 
 /**
- * Calcula peso positivo de uma bebida experimentada no histórico do usuário (0 a 5)
- * Itens na wishlist nunca influenciam o perfil base.
+ * Lê as preferências iniciais do Micro-Onboarding (3 parâmetros) salvas localmente
+ */
+function obterPreferenciasOnboarding() {
+  try {
+    const bruto = localStorage.getItem(STORAGE_KEY_ONBOARDING);
+    if (!bruto) {
+      return {
+        configurado: false,
+        dulcorPreferido: "",
+        acucarMinRef: null,
+        abvMaxRef: null,
+        categoriasPreferidas: []
+      };
+    }
+    const parsed = JSON.parse(bruto);
+    const dulcorPref = typeof parsed.dulcorPreferido === "string" ? parsed.dulcorPreferido : "";
+    const acucarExplicit = numeroValido(parsed.acucarMinRef);
+    const acucarDerivado =
+      acucarExplicit !== null
+        ? acucarExplicit
+        : dulcorPref && MAPA_ACUCAR_POR_DULCOR[dulcorPref] !== undefined
+          ? MAPA_ACUCAR_POR_DULCOR[dulcorPref]
+          : null;
+
+    return {
+      configurado: Boolean(parsed.configurado),
+      dulcorPreferido: dulcorPref,
+      acucarMinRef: acucarDerivado,
+      abvMaxRef: numeroValido(parsed.abvMaxRef),
+      categoriasPreferidas: Array.isArray(parsed.categoriasPreferidas)
+        ? parsed.categoriasPreferidas.filter(Boolean)
+        : []
+    };
+  } catch (err) {
+    console.warn("Erro ao ler preferências de onboarding:", err);
+    return {
+      configurado: false,
+      dulcorPreferido: "",
+      acucarMinRef: null,
+      abvMaxRef: null,
+      categoriasPreferidas: []
+    };
+  }
+}
+
+/**
+ * Salva as preferências iniciais do Micro-Onboarding (3 parâmetros)
+ */
+function salvarPreferenciasOnboarding(prefs = {}) {
+  const dulcorPref = typeof prefs.dulcorPreferido === "string" ? prefs.dulcorPreferido.trim() : "";
+  const acucarExplicit = numeroValido(prefs.acucarMinRef);
+  const acucarDerivado =
+    acucarExplicit !== null
+      ? acucarExplicit
+      : dulcorPref && MAPA_ACUCAR_POR_DULCOR[dulcorPref] !== undefined
+        ? MAPA_ACUCAR_POR_DULCOR[dulcorPref]
+        : null;
+
+  const payload = {
+    configurado: true,
+    dulcorPreferido: dulcorPref,
+    acucarMinRef: acucarDerivado,
+    abvMaxRef: numeroValido(prefs.abvMaxRef),
+    categoriasPreferidas: Array.isArray(prefs.categoriasPreferidas)
+      ? prefs.categoriasPreferidas.filter(Boolean)
+      : [],
+    atualizadoEm: new Date().toISOString()
+  };
+
+  localStorage.setItem(STORAGE_KEY_ONBOARDING, JSON.stringify(payload));
+  return payload;
+}
+
+/**
+ * Calcula peso positivo de uma bebida experimentada no histórico do usuário.
+ * Itens na wishlist ou marcados como Nunca Sugerir têm peso 0.
  */
 function pesoPositivoBebida(b) {
   if (!b || b.nuncaSugerir || b.status === "wishlist") return 0;
@@ -64,9 +150,22 @@ function pesoPositivoBebida(b) {
 }
 
 /**
- * Constrói o Perfil de Paladar consolidado do usuário apenas com bebidas experimentadas
+ * Verifica se a bebida conta como referência qualificada (>= 4.0 estrelas ou favorita)
+ */
+function isReferenciaQualificada(b) {
+  if (!b || b.nuncaSugerir || b.status === "wishlist") return false;
+  const nota = numeroValido(b.avaliacao);
+  return Boolean(b.favorito) || (nota !== null && nota >= 4.0);
+}
+
+/**
+ * Constrói o Perfil de Paladar consolidado do usuário:
+ * - Ativa descoberta estatística automática a partir de >= 5 bebidas qualificadas
+ * - Usa o Micro-Onboarding (3 parâmetros) como base complementar/inicial em Cold Start
  */
 function construirPerfilPaladar(catalogo = []) {
+  const onboarding = obterPreferenciasOnboarding();
+
   const categoriasPeso = new Map();
   const dulcorPeso = new Map();
   const marcasAprovadas = new Set();
@@ -74,15 +173,23 @@ function construirPerfilPaladar(catalogo = []) {
 
   let somaAcucar = 0;
   let pesoAcucarTotal = 0;
-  let minAcucarPreferido = Infinity;
+  const valoresAcucarQualificados = [];
 
   let somaAbv = 0;
   let pesoAbvTotal = 0;
+  const valoresAbvQualificados = [];
+
+  const valoresPrecoQualificados = [];
 
   let totalReferenciasPositivas = 0;
+  let totalQualificadas = 0;
 
   catalogo.forEach((b) => {
-    if (b.status === "wishlist") return;
+    if (!b || b.status === "wishlist" || b.nuncaSugerir) return;
+
+    const qualificada = isReferenciaQualificada(b);
+    if (qualificada) totalQualificadas++;
+
     const peso = pesoPositivoBebida(b);
     if (peso <= 0) return;
 
@@ -104,13 +211,19 @@ function construirPerfilPaladar(catalogo = []) {
     if (acucar !== null) {
       somaAcucar += acucar * peso;
       pesoAcucarTotal += peso;
-      if (acucar < minAcucarPreferido) minAcucarPreferido = acucar;
+      if (qualificada) valoresAcucarQualificados.push(acucar);
     }
 
     const abv = numeroValido(b.abv);
     if (abv !== null) {
       somaAbv += abv * peso;
       pesoAbvTotal += peso;
+      if (qualificada) valoresAbvQualificados.push(abv);
+    }
+
+    const preco = numeroValido(b.preco);
+    if (preco !== null && qualificada) {
+      valoresPrecoQualificados.push(preco);
     }
 
     const tokens = extrairTokens(b.notasSensoriais);
@@ -119,13 +232,50 @@ function construirPerfilPaladar(catalogo = []) {
     });
   });
 
+  const modoAprendizadoAtivo = totalQualificadas >= LIMIAR_APRENDIZADO_AUTOMATICO;
+
+  // Faixas de conforto descobertas automaticamente (usando percentis 20% e 80% para evitar outliers)
+  const calcularFaixaConforto = (lista) => {
+    if (!lista || lista.length === 0) return null;
+    const ordenada = [...lista].sort((a, b) => a - b);
+    const idxMin = Math.floor(ordenada.length * 0.2);
+    const idxMax = Math.min(ordenada.length - 1, Math.ceil(ordenada.length * 0.8) - 1);
+    return {
+      min: ordenada[idxMin],
+      max: ordenada[idxMax]
+    };
+  };
+
+  const faixaAcucar = modoAprendizadoAtivo ? calcularFaixaConforto(valoresAcucarQualificados) : null;
+  const faixaAbv = modoAprendizadoAtivo ? calcularFaixaConforto(valoresAbvQualificados) : null;
+  const faixaPreco = modoAprendizadoAtivo ? calcularFaixaConforto(valoresPrecoQualificados) : null;
+
+  // Integra preferências do Micro-Onboarding caso o aprendizado automático ainda não atingiu 5 itens
+  if (!modoAprendizadoAtivo && onboarding.categoriasPreferidas.length > 0) {
+    onboarding.categoriasPreferidas.forEach((cat) => {
+      if (!categoriasPeso.has(cat)) {
+        categoriasPeso.set(cat, 2.0);
+      }
+    });
+  }
+
+  if (!modoAprendizadoAtivo && onboarding.dulcorPreferido) {
+    if (!dulcorPeso.has(onboarding.dulcorPreferido)) {
+      dulcorPeso.set(onboarding.dulcorPreferido, 2.0);
+    }
+  }
+
   const topCategorias = [...categoriasPeso.entries()].sort((a, b) => b[1] - a[1]);
   const topDulcores = [...dulcorPeso.entries()].sort((a, b) => b[1] - a[1]);
   const maxPesoCategoria = topCategorias.length > 0 ? topCategorias[0][1] : 0;
   const maxPesoDulcor = topDulcores.length > 0 ? topDulcores[0][1] : 0;
 
   return {
+    modoAprendizadoAtivo,
+    totalQualificadas,
+    faltamParaAprendizado: Math.max(0, LIMIAR_APRENDIZADO_AUTOMATICO - totalQualificadas),
     totalReferenciasPositivas,
+    onboarding,
     categoriasPeso,
     maxPesoCategoria,
     categoriaFavorita: topCategorias[0]?.[0] || null,
@@ -133,15 +283,17 @@ function construirPerfilPaladar(catalogo = []) {
     maxPesoDulcor,
     dulcorFavorito: topDulcores[0]?.[0] || null,
     acucarMedio: pesoAcucarTotal > 0 ? somaAcucar / pesoAcucarTotal : null,
-    minAcucarPreferido: Number.isFinite(minAcucarPreferido) ? minAcucarPreferido : null,
+    faixaAcucar,
     abvMedio: pesoAbvTotal > 0 ? somaAbv / pesoAbvTotal : null,
+    faixaAbv,
+    faixaPreco,
     marcasAprovadas,
     tokensFrequencia
   };
 }
 
 /**
- * Calcula o Match de Paladar (0 a 100%) e lista alertas discretos para campos que não deram match
+ * Calcula o Match de Paladar (0 a 100%) e gera alertas discretos detalhados por campo divergente
  */
 function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
   if (!bebida || bebida.nuncaSugerir) {
@@ -149,7 +301,7 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
       score: 0,
       nivel: "bloqueado",
       motivos: ["Marcada como Nunca Sugerir"],
-      alertasDivergencia: ["Bloqueada na lista Nunca Sugerir"]
+      alertasDivergencia: ["Bloqueada na sua lista Nunca Sugerir"]
     };
   }
 
@@ -157,78 +309,143 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
   const motivos = [];
   const alertasDivergencia = [];
 
-  // Cold start: quando ainda não há avaliações/favoritos suficientes no catálogo
-  if (perfil.totalReferenciasPositivas === 0) {
+  const notaItem = numeroValido(bebida.avaliacao);
+  if (notaItem !== null && notaItem < 2.0 && !bebida.favorito) {
+    return {
+      score: 12,
+      nivel: "baixo",
+      motivos: [`Avaliada anteriormente com ⭐ ${notaItem}`],
+      alertasDivergencia: [`Nota anterior baixa (⭐ ${notaItem})`]
+    };
+  }
+
+  // Cold start total: sem histórico qualificado E sem micro-onboarding configurado
+  if (perfil.totalReferenciasPositivas === 0 && !perfil.onboarding.configurado) {
     let base = 65;
     if (bebida.favorito) base = 95;
-    else {
-      const nota = numeroValido(bebida.avaliacao);
-      if (nota !== null) base = Math.round((nota / 5) * 100);
-    }
+    else if (notaItem !== null) base = Math.round((notaItem / 5) * 100);
+
     return {
       score: Math.max(0, Math.min(100, base)),
       nivel: base >= 75 ? "alto" : base >= 50 ? "medio" : "baixo",
-      motivos: ["Avalie ou favorite bebidas para calibrar seu paladar"],
+      motivos: ["Configure seu perfil rápido ou avalie 5 bebidas para calibrar"],
       alertasDivergencia: []
     };
   }
 
-  // 1. Categoria (até 30 pts)
+  // 1. Categoria (até 28 pts)
   let ptsCategoria = 12;
   if (bebida.categoria && perfil.maxPesoCategoria > 0) {
     const pesoCat = perfil.categoriasPeso.get(bebida.categoria) || 0;
     if (pesoCat > 0) {
       const ratio = pesoCat / perfil.maxPesoCategoria;
-      ptsCategoria = Math.round(14 + ratio * 16);
-      if (ratio >= 0.75) motivos.push(`Categoria favorita (${bebida.categoria})`);
+      ptsCategoria = Math.round(14 + ratio * 14);
+      if (ratio >= 0.7) motivos.push(`Categoria alinhada (${bebida.categoria})`);
     } else {
-      ptsCategoria = 8;
-      alertasDivergencia.push(`Categoria (${bebida.categoria})`);
+      ptsCategoria = 7;
+      alertasDivergencia.push(`Categoria: ${bebida.categoria} (fora das suas favoritas)`);
     }
   }
 
-  // 2. Dulçor & Açúcar g/L (até 25 pts)
+  // 2. Dulçor & Açúcar Residual g/L (até 27 pts)
   let ptsDulcor = 12;
   const acucar = numeroValido(bebida.acucarGPorL);
-  if (bebida.dulcor && perfil.maxPesoDulcor > 0) {
+
+  if (acucar !== null) {
+    if (perfil.modoAprendizadoAtivo && perfil.faixaAcucar) {
+      if (acucar >= perfil.faixaAcucar.min) {
+        ptsDulcor = 27;
+        motivos.push(`Açúcar na sua faixa (${acucar} g/L)`);
+      } else {
+        const diff = perfil.faixaAcucar.min - acucar;
+        ptsDulcor = diff <= 4 ? 16 : 6;
+        alertasDivergencia.push(
+          `Açúcar: ${acucar} g/L (abaixo da sua faixa usual ≥ ${perfil.faixaAcucar.min} g/L)`
+        );
+      }
+    } else if (perfil.onboarding.acucarMinRef !== null) {
+      if (acucar >= perfil.onboarding.acucarMinRef) {
+        ptsDulcor = 26;
+        motivos.push(`Açúcar atende sua referência (${acucar} g/L)`);
+      } else {
+        ptsDulcor = 7;
+        alertasDivergencia.push(
+          `Açúcar: ${acucar} g/L (vs. sua referência de ≥ ${perfil.onboarding.acucarMinRef} g/L)`
+        );
+      }
+    } else if (perfil.acucarMedio !== null) {
+      const diff = Math.abs(acucar - perfil.acucarMedio);
+      if (diff <= 6) {
+        ptsDulcor = 25;
+        motivos.push(`Açúcar ideal (${acucar} g/L)`);
+      } else if (diff <= 15) {
+        ptsDulcor = 17;
+      } else {
+        ptsDulcor = 8;
+        alertasDivergencia.push(`Açúcar: ${acucar} g/L (média usual: ${perfil.acucarMedio.toFixed(0)} g/L)`);
+      }
+    }
+  } else if (bebida.dulcor && perfil.maxPesoDulcor > 0) {
     const pesoDul = perfil.dulcorPeso.get(bebida.dulcor) || 0;
     if (pesoDul > 0) {
-      ptsDulcor = Math.round(14 + (pesoDul / perfil.maxPesoDulcor) * 11);
+      ptsDulcor = Math.round(15 + (pesoDul / perfil.maxPesoDulcor) * 12);
       motivos.push(`Dulçor alinhado (${bebida.dulcor})`);
     } else {
       ptsDulcor = 6;
-      alertasDivergencia.push(`Dulçor (${bebida.dulcor})`);
-    }
-  } else if (acucar !== null && perfil.acucarMedio !== null) {
-    const diff = Math.abs(acucar - perfil.acucarMedio);
-    if (diff <= 6) {
-      ptsDulcor = 24;
-      motivos.push(`Açúcar ideal (${acucar} g/L)`);
-    } else if (diff <= 15) {
-      ptsDulcor = 17;
-    } else {
-      ptsDulcor = 8;
-      alertasDivergencia.push(`Açúcar (${acucar} g/L)`);
+      const refDulcor = perfil.dulcorFavorito || perfil.onboarding.dulcorPreferido;
+      alertasDivergencia.push(
+        refDulcor ? `Dulçor: ${bebida.dulcor} (preferido: ${refDulcor})` : `Dulçor: ${bebida.dulcor}`
+      );
     }
   }
 
   // 3. Teor Alcoólico ABV (até 15 pts)
   let ptsAbv = 9;
   const abv = numeroValido(bebida.abv);
-  if (abv !== null && perfil.abvMedio !== null) {
-    const diffAbv = Math.abs(abv - perfil.abvMedio);
-    if (diffAbv <= 2.0) {
-      ptsAbv = 15;
-      motivos.push(`Teor alcoólico próximo ao seu padrão (${abv}%)`);
-    } else if (diffAbv <= 5.0) {
-      ptsAbv = 11;
-    } else {
-      ptsAbv = 5;
-      alertasDivergencia.push(`ABV (${abv}%)`);
+  if (abv !== null) {
+    if (perfil.modoAprendizadoAtivo && perfil.faixaAbv) {
+      if (abv >= perfil.faixaAbv.min - 1.5 && abv <= perfil.faixaAbv.max + 1.5) {
+        ptsAbv = 15;
+        motivos.push(`Teor alcoólico no seu padrão (${abv}%)`);
+      } else {
+        ptsAbv = 6;
+        alertasDivergencia.push(
+          `ABV: ${abv}% (faixa habitual: ${perfil.faixaAbv.min}%–${perfil.faixaAbv.max}%)`
+        );
+      }
+    } else if (perfil.onboarding.abvMaxRef !== null) {
+      if (abv <= perfil.onboarding.abvMaxRef) {
+        ptsAbv = 15;
+        motivos.push(`ABV dentro do limite (${abv}%)`);
+      } else {
+        ptsAbv = 5;
+        alertasDivergencia.push(`ABV: ${abv}% (acima do seu limite de ${perfil.onboarding.abvMaxRef}%)`);
+      }
+    } else if (perfil.abvMedio !== null) {
+      const diffAbv = Math.abs(abv - perfil.abvMedio);
+      if (diffAbv <= 2.0) {
+        ptsAbv = 15;
+        motivos.push(`Teor alcoólico próximo ao seu padrão (${abv}%)`);
+      } else if (diffAbv <= 5.0) {
+        ptsAbv = 11;
+      } else {
+        ptsAbv = 5;
+        alertasDivergencia.push(`ABV: ${abv}% (média usual: ${perfil.abvMedio.toFixed(1)}%)`);
+      }
     }
   }
 
-  // 4. Notas Sensoriais & Marca (até 15 pts)
+  // 4. Faixa de Preço CAD (alerta informativo quando aprendizado ativo detecta desvio relevante)
+  const preco = numeroValido(bebida.preco);
+  if (preco !== null && perfil.modoAprendizadoAtivo && perfil.faixaPreco) {
+    if (preco > perfil.faixaPreco.max * 1.25) {
+      alertasDivergencia.push(
+        `Preço: $${preco.toFixed(2)} (acima da sua faixa usual até $${perfil.faixaPreco.max.toFixed(2)})`
+      );
+    }
+  }
+
+  // 5. Notas Sensoriais & Marca (até 15 pts)
   let ptsSensorial = 6;
   if (bebida.marca && perfil.marcasAprovadas.has(normalizarTexto(bebida.marca))) {
     ptsSensorial += 5;
@@ -247,9 +464,8 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
   }
   ptsSensorial = Math.min(15, ptsSensorial);
 
-  // 5. Evidência direta do próprio registro (até 15 pts)
+  // 6. Evidência direta do próprio registro (até 15 pts)
   let ptsDireto = 7;
-  const notaItem = numeroValido(bebida.avaliacao);
   if (bebida.favorito) {
     ptsDireto = 15;
     motivos.unshift("Marcada como Favorita ⭐");
@@ -257,7 +473,7 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
     if (notaItem >= 4.5) ptsDireto = 15;
     else if (notaItem >= 4.0) ptsDireto = 13;
     else if (notaItem >= 3.0) ptsDireto = 8;
-    else ptsDireto = 1;
+    else ptsDireto = 2;
   } else if ((numeroValido(bebida.vezesComprado) || 0) >= 2) {
     ptsDireto = 12;
   }
@@ -275,7 +491,7 @@ function calcularPalateMatch(bebida, catalogo = [], perfilPreCalculado = null) {
     score: scoreFinal,
     nivel,
     motivos: motivos.slice(0, 3),
-    alertasDivergencia: alertasDivergencia.slice(0, 3)
+    alertasDivergencia
   };
 }
 
@@ -308,11 +524,17 @@ function calcularResumoEstatistico(catalogo = []) {
     bloqueados,
     mediaNota,
     categoriaFavorita: perfil.categoriaFavorita || "—",
-    dulcorFavorito: perfil.dulcorFavorito || "—"
+    dulcorFavorito: perfil.dulcorFavorito || "—",
+    modoAprendizadoAtivo: perfil.modoAprendizadoAtivo,
+    totalQualificadas: perfil.totalQualificadas,
+    faltamParaAprendizado: perfil.faltamParaAprendizado
   };
 }
 
 const PalateEngine = {
+  LIMIAR_APRENDIZADO_AUTOMATICO,
+  obterPreferenciasOnboarding,
+  salvarPreferenciasOnboarding,
   construirPerfilPaladar,
   calcularPalateMatch,
   calcularResumoEstatistico
@@ -321,6 +543,9 @@ const PalateEngine = {
 window.PalateEngine = PalateEngine;
 
 export {
+  LIMIAR_APRENDIZADO_AUTOMATICO,
+  obterPreferenciasOnboarding,
+  salvarPreferenciasOnboarding,
   construirPerfilPaladar,
   calcularPalateMatch,
   calcularResumoEstatistico

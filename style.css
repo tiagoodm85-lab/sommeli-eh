@@ -1,4 +1,4 @@
-/* style.css — Sommeli-eh (Mobile-First PWA - Fase 4A) */
+/* style.css — Sommeli-eh (Mobile-First PWA - Fase 4B / Etapa 4.5) */
 
 :root {
   --bg-body: #12101c;
@@ -14,6 +14,8 @@
   --accent: #e056fd;
   --success: #2ecc71;
   --warning: #f1c40f;
+  --amber-soft: #f59e0b;
+  --info-sky: #38bdf8;
   --danger: #ff5c77;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -127,6 +129,73 @@ body {
   to { opacity: 1; transform: scale(1.2); }
 }
 
+/* Banner Nativo de Instalação PWA */
+.pwa-banner {
+  background: linear-gradient(135deg, rgba(157, 78, 221, 0.22) 0%, rgba(39, 35, 56, 0.96) 100%);
+  border-bottom: 1px solid rgba(157, 78, 221, 0.45);
+  padding: 12px 16px;
+}
+
+.pwa-banner-content {
+  max-width: 600px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pwa-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.pwa-banner-text strong {
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.pwa-banner-text span {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.pwa-ios-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  background-color: rgba(18, 16, 28, 0.65);
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  font-size: 0.78rem;
+}
+
+.pwa-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-pwa-cta {
+  width: auto;
+  padding: 8px 14px;
+  font-size: 0.85rem;
+}
+
+.btn-pwa-close {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 1.4rem;
+}
+
 /* Container Principal */
 .app-container {
   max-width: 600px;
@@ -167,6 +236,34 @@ body {
   font-size: 0.88rem;
   color: var(--text-secondary);
   margin-bottom: 14px;
+}
+
+/* Micro-Onboarding de Paladar */
+.onboarding-card {
+  border-color: rgba(157, 78, 221, 0.55);
+  background: linear-gradient(180deg, rgba(157, 78, 221, 0.1) 0%, var(--bg-card) 100%);
+}
+
+.onb-chips-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.onb-cat-chip {
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  min-height: 46px;
+  padding: 8px 14px;
+  font-size: 0.82rem;
+}
+
+.onb-cat-chip.selected {
+  background-color: rgba(157, 78, 221, 0.25);
+  color: #f3e8ff;
+  border-color: var(--primary);
 }
 
 /* Campos e Formulários (font-size >= 16px obrigatório) */
@@ -227,6 +324,7 @@ textarea.input-field {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 12px;
+  gap: 8px;
 }
 
 /* Botões Touch-Friendly (min-height >= 46px) */
@@ -296,6 +394,7 @@ button:active, .file-btn-label:active {
   min-height: 46px;
   padding: 6px 10px;
   text-decoration: underline;
+  white-space: nowrap;
 }
 
 .full-width-center {
@@ -461,6 +560,11 @@ button:active, .file-btn-label:active {
   width: 20px;
   height: 20px;
   accent-color: var(--primary);
+  flex-shrink: 0;
+}
+
+.checkbox-card.wishlist-check input[type="checkbox"] {
+  accent-color: var(--info-sky);
 }
 
 .checkbox-card.danger-check input[type="checkbox"] {
@@ -533,6 +637,11 @@ button:active, .file-btn-label:active {
 .drink-card.blocked-card {
   border-color: rgba(255, 92, 119, 0.55);
   background-color: rgba(255, 92, 119, 0.05);
+}
+
+.drink-card.wishlist-card {
+  border-color: rgba(56, 189, 248, 0.45);
+  background-color: rgba(56, 189, 248, 0.04);
 }
 
 .drink-card-top {
@@ -614,14 +723,20 @@ button:active, .file-btn-label:active {
   border-color: rgba(255, 92, 119, 0.45);
 }
 
-.drink-notes-preview {
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.badge-wishlist {
+  background-color: rgba(56, 189, 248, 0.14);
+  color: var(--info-sky);
+  border-color: rgba(56, 189, 248, 0.4);
+  font-weight: 700;
 }
+
+.badge-alert-warn {
+  background-color: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.4);
+  font-weight: 600;
+}
+
 .drink-notes-preview {
   font-size: 0.85rem;
   color: var(--text-secondary);
@@ -647,6 +762,12 @@ button:active, .file-btn-label:active {
   font-size: 0.82rem;
   padding: 8px 6px;
   min-height: 46px;
+}
+
+.card-action-btn.btn-promote-wishlist {
+  background-color: rgba(46, 204, 113, 0.15);
+  color: var(--success);
+  border-color: rgba(46, 204, 113, 0.4);
 }
 
 /* Sugestões */
@@ -774,6 +895,29 @@ button:active, .file-btn-label:active {
   margin-bottom: 8px;
 }
 
+.modal-alerts-box {
+  background-color: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-top: 12px;
+}
+
+.modal-alerts-box h4 {
+  font-size: 0.88rem;
+  color: #fbbf24;
+  margin-bottom: 6px;
+}
+
+.modal-alerts-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.84rem;
+  color: var(--text-primary);
+}
+
 .related-pill {
   display: block;
   width: 100%;
@@ -891,8 +1035,25 @@ button:active, .file-btn-label:active {
   gap: 8px;
 }
 
+.assist-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .assist-title {
   font-size: 0.85rem;
   font-weight: 700;
   color: #d8b4fe;
+}
+
+.btn-clipboard-mini {
+  background-color: var(--bg-card-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  min-height: 46px;
+  flex-shrink: 0;
 }

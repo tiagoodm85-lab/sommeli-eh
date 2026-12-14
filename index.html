@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
   <meta name="theme-color" content="#1e1b2e" />
   <meta name="description" content="Sommeli-eh — Seu catálogo inteligente de bebidas e guia pessoal de paladar." />
-  <title>Sommeli-eh | Catálogo & Paladar</title>
+  <title>Sommeli-eh | Catálogo &amp; Paladar</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍷</text></svg>" />
   <link rel="stylesheet" href="style.css" />
@@ -25,10 +25,75 @@
     </div>
   </header>
 
+  <!-- Banner Nativo de Instalação PWA (Android/Chromium & iOS/Safari) -->
+  <div id="pwa-install-banner" class="pwa-banner hidden" role="region" aria-label="Instalar aplicativo">
+    <div class="pwa-banner-content">
+      <div class="pwa-banner-text">
+        <strong id="pwa-banner-title">📲 Instale o Sommeli-eh</strong>
+        <span id="pwa-banner-desc">Acesso rápido na tela inicial e funcionamento 100% offline.</span>
+        <div id="pwa-ios-guide-box" class="pwa-ios-guide hidden">
+          <span>1. Toque em <strong>Compartilhar (⬆️)</strong> na barra do Safari</span>
+          <span>2. Selecione <strong>"Adicionar à Tela de Início"</strong></span>
+        </div>
+      </div>
+      <div class="pwa-banner-actions">
+        <button type="button" id="btn-pwa-install-banner" class="btn-primary btn-pwa-cta">Instalar</button>
+        <button type="button" id="btn-pwa-dismiss-banner" class="btn-pwa-close" aria-label="Fechar aviso">&times;</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Conteúdo Principal -->
   <main class="app-container">
-    <!-- ABA 1: CATÁLOGO -->
+    <!-- ABA 1: CATÁLOGO & WISHLIST -->
     <section id="tab-catalogo" class="tab-section active">
+      <!-- Micro-Onboarding Rápido (Exibido em Cold Start < 5 avaliações qualificadas) -->
+      <div id="onboarding-paladar-card" class="card-panel onboarding-card hidden">
+        <div class="form-header-row">
+          <h2>🎯 Calibre seu Paladar (30s)</h2>
+          <button type="button" id="btn-fechar-onboarding-topo" class="btn-text-small">Depois</button>
+        </div>
+        <p class="helper-text">
+          Enquanto você não avalia 5 bebidas, responda 3 preferências rápidas para o motor calcular seu Match:
+        </p>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="onb-dulcor">1. Dulçor Preferido</label>
+            <select id="onb-dulcor" class="input-field">
+              <option value="">Sem preferência</option>
+              <option value="Extra Seco">Extra Seco (≤ 4 g/L)</option>
+              <option value="Seco">Seco (~6 g/L)</option>
+              <option value="Meio-Seco">Meio-Seco (~18 g/L)</option>
+              <option value="Suave / Doce">Suave / Doce (≥ 35 g/L)</option>
+              <option value="Licoroso / Sobremesa">Licoroso / Sobremesa (≥ 80 g/L)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="onb-abv-max">2. ABV Máximo (%)</label>
+            <input type="number" id="onb-abv-max" class="input-field" step="0.5" min="0" max="100" placeholder="Ex: 14" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>3. Categorias Favoritas</label>
+          <div id="onb-categorias-chips" class="onb-chips-grid">
+            <button type="button" class="onb-cat-chip" data-cat="Vinho Tinto">Vinho Tinto</button>
+            <button type="button" class="onb-cat-chip" data-cat="Vinho Branco">Vinho Branco</button>
+            <button type="button" class="onb-cat-chip" data-cat="Vinho Rosé">Vinho Rosé</button>
+            <button type="button" class="onb-cat-chip" data-cat="Espumante">Espumante</button>
+            <button type="button" class="onb-cat-chip" data-cat="Cerveja">Cerveja</button>
+            <button type="button" class="onb-cat-chip" data-cat="Sidra / Cooler">Sidra / Cooler</button>
+            <button type="button" class="onb-cat-chip" data-cat="Coquetel Pronto (RTD)">Coquetel (RTD)</button>
+            <button type="button" class="onb-cat-chip" data-cat="Destilado / Licor">Destilado / Licor</button>
+          </div>
+        </div>
+
+        <button type="button" id="btn-salvar-onboarding" class="btn-primary">
+          ✅ Salvar Preferências Iniciais
+        </button>
+      </div>
+
       <div class="search-bar-wrapper">
         <input
           type="search"
@@ -39,6 +104,7 @@
         />
         <div class="filter-chips-row">
           <button type="button" class="chip-filter active" data-filtro="todos">Todos</button>
+          <button type="button" class="chip-filter" data-filtro="wishlist">📌 Quero Provar</button>
           <button type="button" class="chip-filter" data-filtro="favoritos">⭐ Favoritos</button>
           <button type="button" class="chip-filter" data-filtro="bem-avaliados">🏆 4+ Estrelas</button>
           <button type="button" class="chip-filter" data-filtro="nunca-sugerir">🚫 Bloqueados</button>
@@ -57,24 +123,32 @@
           <button type="button" id="btn-limpar-form" class="btn-text-small">Limpar campos</button>
         </div>
 
-<!-- Preenchimento Assistido (Colar texto da LCBO / Rótulo) -->
-          <div class="assist-box">
+        <!-- Preenchimento Assistido (Colar texto/URL da LCBO / Rótulo) -->
+        <div class="assist-box">
+          <div class="assist-header-row">
             <label for="texto-assistido-lcbo" class="assist-title">
-              ⚡ Preenchimento Assistido (Colar ficha da LCBO / loja)
+              ⚡ Preenchimento Assistido (LCBO / Loja / Link)
             </label>
-            <textarea
-              id="texto-assistido-lcbo"
-              class="input-field"
-              rows="2"
-              placeholder="Cole aqui o texto copiado do site/app da LCBO (nome, $, %, mL, g/L, notas)..."
-            ></textarea>
-            <button type="button" id="btn-extrair-assistido" class="btn-secondary">
-              ✨ Extrair Dados Automaticamente
+            <button type="button" id="btn-colar-clipboard" class="btn-clipboard-mini">
+              📋 Colar
             </button>
           </div>
+          <textarea
+            id="texto-assistido-lcbo"
+            class="input-field"
+            rows="2"
+            placeholder="Cole o link ou ficha copiada do site/app da LCBO (nome, SKU, $, %, mL, g/L)..."
+          ></textarea>
+          <button type="button" id="btn-extrair-assistido" class="btn-secondary">
+            ✨ Extrair Dados Automaticamente
+          </button>
+        </div>
 
         <form id="form-bebida" autocomplete="off">
           <input type="hidden" id="bebida-id" />
+          <input type="hidden" id="lcbo_sku" />
+          <input type="hidden" id="origem_ingestao" value="manual" />
+          <input type="hidden" id="indicado_por" />
 
           <!-- Foto do Rótulo -->
           <div class="photo-upload-box">
@@ -183,6 +257,10 @@
 
           <!-- Flags Rápidas -->
           <div class="flags-row">
+            <label class="checkbox-card wishlist-check">
+              <input type="checkbox" id="is-wishlist" />
+              <span>📌 Salvar em "Quero Provar" (Wishlist — ainda não provei)</span>
+            </label>
             <label class="checkbox-card">
               <input type="checkbox" id="favorito" />
               <span>⭐ Marcar como Favorita</span>
@@ -278,6 +356,7 @@
             <label for="filtro-historico">Histórico</label>
             <select id="filtro-historico" class="input-field">
               <option value="todos">Todos os registros</option>
+              <option value="wishlist">Apenas Quero Provar 📌</option>
               <option value="favoritos">Apenas Favoritos ⭐</option>
               <option value="bem-avaliados">Nota ≥ 4.0 ⭐</option>
               <option value="recomprados">Já recomprados (2x+)</option>
@@ -334,13 +413,33 @@
         </div>
       </div>
 
-      <!-- Cartão 2: Estatísticas do Paladar -->
+      <!-- Cartão 2: Estatísticas & Calibragem do Paladar -->
       <div class="card-panel">
-        <h2>📊 Resumo do Meu Paladar</h2>
+        <div class="form-header-row">
+          <h2>📊 Resumo do Meu Paladar</h2>
+          <button type="button" id="btn-reabrir-onboarding" class="btn-text-small">Editar Preferências</button>
+        </div>
+        <p id="status-aprendizado-paladar" class="helper-text"></p>
         <div id="perfil-estatisticas" class="stats-grid"></div>
       </div>
 
-      <!-- Cartão 3: Portabilidade & Backup Manual (Offline-First) -->
+      <!-- Cartão 3: Aplicativo PWA & Bookmarklet Desktop -->
+      <div id="perfil-pwa-card" class="card-panel">
+        <h2>📲 Aplicativo &amp; Atalhos</h2>
+        <p id="pwa-perfil-status-text" class="helper-text">
+          Instale o app na tela inicial para abrir em tela cheia e receber links da LCBO.
+        </p>
+        <div class="backup-actions">
+          <button type="button" id="btn-pwa-install-perfil" class="btn-primary hidden">
+            📲 Instalar App Sommeli-eh
+          </button>
+          <button type="button" id="btn-copiar-bookmarklet" class="btn-secondary">
+            🔖 Copiar Atalho LCBO para Navegador PC
+          </button>
+        </div>
+      </div>
+
+      <!-- Cartão 4: Portabilidade & Backup Manual (Offline-First) -->
       <div class="card-panel">
         <h2>💾 Backup Local (JSON)</h2>
         <p class="helper-text">
@@ -361,7 +460,7 @@
     </section>
   </main>
 
-  <!-- Modal de Ficha Técnica & Variações -->
+  <!-- Modal de Ficha Técnica, Alertas & Promoção Rápida -->
   <div id="modal-detalhes" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-content">
       <button type="button" id="btn-fechar-modal" class="modal-close-btn" aria-label="Fechar modal">&times;</button>
