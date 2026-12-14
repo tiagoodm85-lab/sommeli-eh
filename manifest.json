@@ -1,27 +1,29 @@
 {
   "name": "Sommeli-eh | Catálogo & Paladar",
   "short_name": "Sommeli-eh",
-  "description": "Seu catálogo pessoal de bebidas e sommelier de bolso.",
+  "description": "Seu catálogo inteligente de bebidas, Wishlist e guia pessoal de paladar offline-first.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#12101c",
-  "theme_color": "#9d4edd",
   "orientation": "portrait",
+  "background_color": "#12101c",
+  "theme_color": "#1e1b2e",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='96' fill='%231e1b2e'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='320'>🍷</text></svg>",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
   "share_target": {
     "action": "./index.html",
     "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
     "params": {
       "title": "share_title",
       "text": "share_text",
       "url": "share_url"
     }
-  },
-  "icons": [
-    {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231e1b2e'/><text x='50' y='72' font-size='64' text-anchor='middle'>🍷</text></svg>",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ]
+  }
 }
